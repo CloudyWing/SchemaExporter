@@ -502,6 +502,7 @@ internal sealed class ExportWorkspace {
                 Connections = latestOptions.Connections,
                 ExportProfiles = latestOptions.ExportProfiles,
                 Redaction = latestOptions.Redaction,
+                ExcelStyle = latestOptions.ExcelStyle,
                 ExportResultOptions = new ExportResultOptions {
                     UseTimestamp = UseTimestamp,
                     TimestampFormat = string.IsNullOrWhiteSpace(TimestampFormat)
