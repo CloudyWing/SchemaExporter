@@ -188,12 +188,13 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ArgumentNullException.ThrowIfNull(request);
 
-        return ExportAsync(
+        return ExportCoreAsync(
             request.Connection,
             request.ExportPath,
             request.Profile,
             request.ResultOptions,
             request.Redaction,
+            request.ExcelStyle,
             progress,
             cancellationToken
         );
@@ -223,6 +224,7 @@ public sealed partial class SchemaExportOrchestrator {
             profile,
             resultOptions,
             new SchemaRedactionOptions(),
+            new ExcelStyleOptions(),
             progress,
             cancellationToken
         ).ConfigureAwait(false);
@@ -254,6 +256,7 @@ public sealed partial class SchemaExportOrchestrator {
             profile,
             resultOptions,
             redaction,
+            new ExcelStyleOptions(),
             progress,
             cancellationToken
         ).ConfigureAwait(false);
@@ -265,6 +268,7 @@ public sealed partial class SchemaExportOrchestrator {
         ExportProfile profile,
         ExportResultOptions resultOptions,
         SchemaRedactionOptions redaction,
+        ExcelStyleOptions excelStyle,
         IProgress<ExportProgress>? progress = null,
         CancellationToken cancellationToken = default
     ) {
@@ -288,6 +292,7 @@ public sealed partial class SchemaExportOrchestrator {
             string normalizedExportPath = ValidateAndPrepareExportPath(exportPath);
             string connectionString = ValidateConnection(connection);
             ValidateResultOptions(resultOptions);
+            ExcelStyleSet styles = ExcelStyleSet.Create(excelStyle);
             cancellationToken.ThrowIfCancellationRequested();
             executionSummary.ValidationDuration = stageStopwatch.Elapsed;
 
@@ -351,8 +356,9 @@ public sealed partial class SchemaExportOrchestrator {
             currentStage = ExportStage.GeneratingExport;
             stageStopwatch.Restart();
             ReportProgress(progress, ExportStage.GeneratingExport, "正在產生 Excel 檔案...", 45);
-            await BuildExportFileAsync(outputPlan.FilePath, filteredExport, diagnostics, progress, cancellationToken)
-                .ConfigureAwait(false);
+            await BuildExportFileAsync(
+                outputPlan.FilePath, filteredExport, diagnostics, styles, progress, cancellationToken
+            ).ConfigureAwait(false);
             executionSummary.WorkbookDuration = stageStopwatch.Elapsed;
 
             currentStage = ExportStage.Finalizing;
@@ -764,7 +770,7 @@ public sealed partial class SchemaExportOrchestrator {
 
     private static async Task BuildExportFileAsync(
         string filePath, FilteredSchemaExport filteredExport, List<ExportDiagnostic> diagnostics,
-        IProgress<ExportProgress>? progress, CancellationToken cancellationToken
+        ExcelStyleSet styles, IProgress<ExportProgress>? progress, CancellationToken cancellationToken
     ) {
         try {
             await Task.Run(() => {
@@ -772,24 +778,24 @@ public sealed partial class SchemaExportOrchestrator {
                 Dictionary<DatabaseObjectKey, string> sheetNames = BuildSheetNames(filteredExport.Objects, diagnostics);
                 SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
 
-                BuildTableListSheet(document, filteredExport.Objects);
+                BuildTableListSheet(document, filteredExport.Objects, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立資料表清單工作表...", 52);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                BuildColumnListSheet(document, filteredExport.Columns);
+                BuildColumnListSheet(document, filteredExport.Columns, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立欄位清單工作表...", 58);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                BuildRoutineListSheet(document, filteredExport.Routines);
+                BuildRoutineListSheet(document, filteredExport.Routines, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立程序與函數清單工作表...", 64);
                 cancellationToken.ThrowIfCancellationRequested();
 
-                BuildRelationshipListSheet(document, filteredExport.Relationships);
+                BuildRelationshipListSheet(document, filteredExport.Relationships, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立外鍵關聯清單工作表...", 66);
                 cancellationToken.ThrowIfCancellationRequested();
 
                 if (diagnostics.Count > 0) {
-                    BuildDiagnosticsSheet(document, diagnostics);
+                    BuildDiagnosticsSheet(document, diagnostics, styles);
                 }
 
                 BuildTableDetailSheets(
@@ -799,6 +805,7 @@ public sealed partial class SchemaExportOrchestrator {
                     filteredExport.Indexes,
                     filteredExport.Relationships,
                     sheetNames,
+                    styles,
                     progress,
                     cancellationToken
                 );
@@ -851,44 +858,51 @@ public sealed partial class SchemaExportOrchestrator {
         progress?.Report(new ExportProgress { Stage = stage, Message = message, PercentComplete = percentComplete });
     }
 
-    private static void BuildTableListSheet(SpreadsheetDocument document, IReadOnlyCollection<DatabaseObjectSchema> databaseObjects) {
-        CellStyle itemStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
+    private static void BuildTableListSheet(
+        SpreadsheetDocument document,
+        IReadOnlyList<DatabaseObjectSchema> databaseObjects,
+        ExcelStyleSet styles
+    ) {
+        ExcelRowStyles<DatabaseObjectSchema> rows = new(styles, databaseObjects);
+        CellStyle header = styles.Header;
         RecordSetTemplate<DatabaseObjectSchema> template = new(databaseObjects) {
             RecordHeight = Constants.AutoFitRowHeight
         };
-        template.Columns.Add("Schema", x => x.SchemaName)
-            .Add("名稱", x => x.ObjectName, fieldStyleGenerator: _ => itemStyle)
-            .Add("類型", x => x.ObjectType, fieldStyleGenerator: _ => itemStyle)
-            .Add("描述", x => x.ObjectDescription, fieldStyleGenerator: _ => itemStyle);
+        template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
+            .Add("名稱", x => x.ObjectName, header, x => rows.Left(x.Record))
+            .Add("類型", x => x.ObjectType, header, x => rows.Left(x.Record))
+            .Add("描述", x => x.ObjectDescription, header, x => rows.Left(x.Record));
 
-        document.CreateSheet("資料表清單")
+        SheetDefinition sheet = document.CreateSheet("資料表清單")
             .AddTemplate(template)
             .SetColumnWidth(0, 14D)
             .SetColumnWidth(1, 40D)
             .SetColumnWidth(2, 15D)
             .SetColumnWidth(3, 50D);
+        styles.ApplyListSheet(sheet);
     }
 
-    private static void BuildColumnListSheet(SpreadsheetDocument document, IReadOnlyCollection<DatabaseColumnSchema> columns) {
-        CellStyle centerFieldStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
+    private static void BuildColumnListSheet(
+        SpreadsheetDocument document,
+        IReadOnlyList<DatabaseColumnSchema> columns,
+        ExcelStyleSet styles
+    ) {
+        ExcelRowStyles<DatabaseColumnSchema> rows = new(styles, columns);
+        CellStyle header = styles.Header;
         RecordSetTemplate<DatabaseColumnSchema> template = new(columns) {
             RecordHeight = Constants.AutoFitRowHeight
         };
-        template.Columns.Add("Schema", x => x.SchemaName)
-            .Add("物件名稱", x => x.ObjectName)
-            .Add("欄位名稱", x => x.ColumnName)
-            .Add("欄位型別", x => x.ColumnType)
-            .Add("預設值", x => x.ColumnDefault)
-            .Add("是否允許 Null", x => x.IsNullable, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("是否為 PK", x => x.IsPrimaryKey, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("是否為 Identity", x => x.IsIdentity, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("描述", x => x.ColumnDescription);
+        template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
+            .Add("物件名稱", x => x.ObjectName, header, x => rows.Left(x.Record))
+            .Add("欄位名稱", x => x.ColumnName, header, x => rows.Left(x.Record))
+            .Add("欄位型別", x => x.ColumnType, header, x => rows.Left(x.Record))
+            .Add("預設值", x => x.ColumnDefault, header, x => rows.Left(x.Record))
+            .Add("是否允許 Null", x => x.IsNullable, header, x => rows.Center(x.Record))
+            .Add("是否為 PK", x => x.IsPrimaryKey, header, x => rows.Center(x.Record))
+            .Add("是否為 Identity", x => x.IsIdentity, header, x => rows.Center(x.Record))
+            .Add("描述", x => x.ColumnDescription, header, x => rows.Left(x.Record));
 
-        document.CreateSheet("資料表欄位清單")
+        SheetDefinition sheet = document.CreateSheet("資料表欄位清單")
             .AddTemplate(template)
             .SetColumnWidth(0, 14D)
             .SetColumnWidth(1, 40D)
@@ -899,26 +913,36 @@ public sealed partial class SchemaExportOrchestrator {
             .SetColumnWidth(6, 15D)
             .SetColumnWidth(7, 15D)
             .SetColumnWidth(8, 50D);
+        styles.ApplyListSheet(sheet);
     }
 
-    private static void BuildRoutineListSheet(SpreadsheetDocument document, IReadOnlyCollection<DatabaseRoutineSchema> routines) {
-        CellStyle itemStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
-            HorizontalAlignment = HorizontalAlignment.Left
-        };
+    private static void BuildRoutineListSheet(
+        SpreadsheetDocument document,
+        IReadOnlyList<DatabaseRoutineSchema> routines,
+        ExcelStyleSet styles
+    ) {
+        ExcelRowStyles<DatabaseRoutineSchema> rows = new(styles, routines);
+        CellStyle header = styles.Header;
         RecordSetTemplate<DatabaseRoutineSchema> template = new(routines) {
             RecordHeight = Constants.AutoFitRowHeight
         };
-        template.Columns.Add("Schema", x => x.SchemaName)
-            .Add("容器", x => x.ContainerName, fieldStyleGenerator: _ => itemStyle)
-            .Add("名稱", x => x.RoutineName, fieldStyleGenerator: _ => itemStyle)
-            .Add("類型", x => x.RoutineType, fieldStyleGenerator: _ => itemStyle)
-            .Add("Overload", x => x.OverloadIdentifier, fieldStyleGenerator: _ => itemStyle)
-            .Add("參數", x => x.ParameterSignature, x => x.UseValue(static value => NormalizeMultilineText(value.Value)))
-            .Add("回傳型別", x => x.ReturnType, fieldStyleGenerator: _ => itemStyle)
-            .Add("描述", x => x.RoutineDescription, fieldStyleGenerator: _ => itemStyle)
-            .Add("定義", x => x.RoutineDefinition, x => x.UseValue(static value => NormalizeMultilineText(value.Value)));
+        template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
+            .Add("容器", x => x.ContainerName, header, x => rows.Left(x.Record))
+            .Add("名稱", x => x.RoutineName, header, x => rows.Left(x.Record))
+            .Add("類型", x => x.RoutineType, header, x => rows.Left(x.Record))
+            .Add("Overload", x => x.OverloadIdentifier, header, x => rows.Left(x.Record))
+            .Add(
+                "參數", x => x.ParameterSignature, x => x.UseValue(static value => NormalizeMultilineText(value.Value)),
+                header, x => rows.Left(x.Record)
+            )
+            .Add("回傳型別", x => x.ReturnType, header, x => rows.Left(x.Record))
+            .Add("描述", x => x.RoutineDescription, header, x => rows.Left(x.Record))
+            .Add(
+                "定義", x => x.RoutineDefinition, x => x.UseValue(static value => NormalizeMultilineText(value.Value)),
+                header, x => rows.Left(x.Record)
+            );
 
-        document.CreateSheet("程序與函數清單")
+        SheetDefinition sheet = document.CreateSheet("程序與函數清單")
             .AddTemplate(template)
             .SetColumnWidth(0, 14D)
             .SetColumnWidth(1, 20D)
@@ -929,28 +953,29 @@ public sealed partial class SchemaExportOrchestrator {
             .SetColumnWidth(6, 18D)
             .SetColumnWidth(7, 40D)
             .SetColumnWidth(8, 90D);
+        styles.ApplyListSheet(sheet);
     }
 
     private static void BuildRelationshipListSheet(
         SpreadsheetDocument document,
-        IReadOnlyCollection<DatabaseForeignKeySchema> relationships
+        IReadOnlyList<DatabaseForeignKeySchema> relationships,
+        ExcelStyleSet styles
     ) {
-        CellStyle centerFieldStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
+        ExcelRowStyles<DatabaseForeignKeySchema> rows = new(styles, relationships);
+        CellStyle header = styles.Header;
         RecordSetTemplate<DatabaseForeignKeySchema> template = new(relationships) {
             RecordHeight = Constants.AutoFitRowHeight
         };
-        template.Columns.Add("外鍵名稱", x => x.ForeignKeyName)
-            .Add("來源 Schema", x => x.SourceSchemaName)
-            .Add("來源資料表", x => x.SourceTableName)
-            .Add("來源欄位", x => x.SourceColumnName)
-            .Add("參考 Schema", x => x.ReferencedSchemaName)
-            .Add("參考資料表", x => x.ReferencedTableName)
-            .Add("參考欄位", x => x.ReferencedColumnName)
-            .Add("欄位順序", x => x.ColumnOrder, fieldStyleGenerator: _ => centerFieldStyle);
+        template.Columns.Add("外鍵名稱", x => x.ForeignKeyName, header, x => rows.Left(x.Record))
+            .Add("來源 Schema", x => x.SourceSchemaName, header, x => rows.Left(x.Record))
+            .Add("來源資料表", x => x.SourceTableName, header, x => rows.Left(x.Record))
+            .Add("來源欄位", x => x.SourceColumnName, header, x => rows.Left(x.Record))
+            .Add("參考 Schema", x => x.ReferencedSchemaName, header, x => rows.Left(x.Record))
+            .Add("參考資料表", x => x.ReferencedTableName, header, x => rows.Left(x.Record))
+            .Add("參考欄位", x => x.ReferencedColumnName, header, x => rows.Left(x.Record))
+            .Add("欄位順序", x => x.ColumnOrder, header, x => rows.Center(x.Record));
 
-        document.CreateSheet("外鍵關聯清單")
+        SheetDefinition sheet = document.CreateSheet("外鍵關聯清單")
             .AddTemplate(template)
             .SetColumnWidth(0, 36D)
             .SetColumnWidth(1, 18D)
@@ -960,25 +985,33 @@ public sealed partial class SchemaExportOrchestrator {
             .SetColumnWidth(5, 32D)
             .SetColumnWidth(6, 28D)
             .SetColumnWidth(7, 12D);
+        styles.ApplyListSheet(sheet);
     }
 
-    private static void BuildDiagnosticsSheet(SpreadsheetDocument document, IReadOnlyCollection<ExportDiagnostic> diagnostics) {
+    private static void BuildDiagnosticsSheet(
+        SpreadsheetDocument document,
+        IReadOnlyList<ExportDiagnostic> diagnostics,
+        ExcelStyleSet styles
+    ) {
+        ExcelRowStyles<ExportDiagnostic> rows = new(styles, diagnostics);
+        CellStyle header = styles.Header;
         RecordSetTemplate<ExportDiagnostic> template = new(diagnostics) {
             RecordHeight = Constants.AutoFitRowHeight
         };
-        template.Columns.Add("嚴重性", x => x.SeverityText)
-            .Add("類別", x => x.CategoryText)
-            .Add("支援層級", x => x.SupportLevelText)
-            .Add("影響物件", x => x.AffectedObjectDisplay)
-            .Add("訊息", x => x.Message);
+        template.Columns.Add("嚴重性", x => x.SeverityText, header, x => rows.Left(x.Record))
+            .Add("類別", x => x.CategoryText, header, x => rows.Left(x.Record))
+            .Add("支援層級", x => x.SupportLevelText, header, x => rows.Left(x.Record))
+            .Add("影響物件", x => x.AffectedObjectDisplay, header, x => rows.Left(x.Record))
+            .Add("訊息", x => x.Message, header, x => rows.Left(x.Record));
 
-        document.CreateSheet("匯出診斷")
+        SheetDefinition sheet = document.CreateSheet("匯出診斷")
             .AddTemplate(template)
             .SetColumnWidth(0, 12D)
             .SetColumnWidth(1, 18D)
             .SetColumnWidth(2, 15D)
             .SetColumnWidth(3, 35D)
             .SetColumnWidth(4, 80D);
+        styles.ApplyListSheet(sheet);
     }
 
     private static void BuildTableDetailSheets(
@@ -988,6 +1021,7 @@ public sealed partial class SchemaExportOrchestrator {
         IReadOnlyList<DatabaseIndexSchema> indexes,
         IReadOnlyList<DatabaseForeignKeySchema> relationships,
         IReadOnlyDictionary<DatabaseObjectKey, string> sheetNames,
+        ExcelStyleSet styles,
         IProgress<ExportProgress>? progress,
         CancellationToken cancellationToken
     ) {
@@ -1012,7 +1046,8 @@ public sealed partial class SchemaExportOrchestrator {
                 relationshipsByObject[BuildObjectNameKey(databaseObject.SchemaName, databaseObject.ObjectName)]
                     .OrderBy(x => x.ForeignKeyName, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(x => x.ColumnOrder)
-                    .ToList()
+                    .ToList(),
+                styles
             );
 
             int percent = 68 + (int)Math.Round((double)(index + 1) / totalObjects * 17, MidpointRounding.AwayFromZero);
@@ -1027,68 +1062,71 @@ public sealed partial class SchemaExportOrchestrator {
     private static void BuildTableDetailSheet(
         SheetDefinition sheet,
         DatabaseObjectSchema databaseObject,
-        IReadOnlyCollection<DatabaseColumnSchema> columns,
-        IReadOnlyCollection<DatabaseIndexSchema> indexes,
-        IReadOnlyCollection<DatabaseForeignKeySchema> relationships
+        IReadOnlyList<DatabaseColumnSchema> columns,
+        IReadOnlyList<DatabaseIndexSchema> indexes,
+        IReadOnlyList<DatabaseForeignKeySchema> relationships,
+        ExcelStyleSet styles
     ) {
-        CellStyle defaultGridStyle = SpreadsheetManager.DefaultCellStyles.GridCellStyle;
-        CellFont defaultFont = SpreadsheetManager.DefaultCellStyles.GridCellStyle.Font;
-
-        CellStyle headerLabelStyle = defaultGridStyle with {
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Font = defaultFont with { Style = defaultFont.Style | FontStyles.Bold }
-        };
-
+        CellStyle header = styles.Header;
         GridTemplate headerTemplate = new();
         headerTemplate
             .CreateRow()
-            .CreateCell("Schema：", cellStyle: headerLabelStyle)
-            .CreateCell(databaseObject.SchemaName, 2)
-            .CreateCell("物件名稱：", cellStyle: headerLabelStyle)
-            .CreateCell(databaseObject.ObjectName, 3)
+            .CreateCell("Schema：", cellStyle: styles.InfoLabel)
+            .CreateCell(databaseObject.SchemaName, 2, cellStyle: styles.InfoValue)
+            .CreateCell("物件名稱：", cellStyle: styles.InfoLabel)
+            .CreateCell(databaseObject.ObjectName, 3, cellStyle: styles.InfoValue)
             .CreateRow(Constants.AutoFitRowHeight)
-            .CreateCell("類型：", cellStyle: headerLabelStyle)
-            .CreateCell(databaseObject.ObjectType, 2)
-            .CreateCell("資料表描述：", cellStyle: headerLabelStyle)
-            .CreateCell(databaseObject.ObjectDescription ?? "", 3);
+            .CreateCell("類型：", cellStyle: styles.InfoLabel)
+            .CreateCell(databaseObject.ObjectType, 2, cellStyle: styles.InfoValue)
+            .CreateCell("資料表描述：", cellStyle: styles.InfoLabel)
+            .CreateCell(databaseObject.ObjectDescription ?? "", 3, cellStyle: styles.InfoValue);
 
-        CellStyle centerFieldStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with { HorizontalAlignment = HorizontalAlignment.Center };
+        ExcelRowStyles<DatabaseColumnSchema> columnRows = new(styles, columns, IsPrimaryKeyColumn);
         RecordSetTemplate<DatabaseColumnSchema> columnsTemplate = new(columns);
         columnsTemplate.Columns
-            .Add("欄位名稱", x => x.ColumnName)
-            .Add("欄位型別", x => x.ColumnType)
-            .Add("預設值", x => x.ColumnDefault)
-            .Add("是否允許 Null", x => x.IsNullable, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("是否為 PK", x => x.IsPrimaryKey, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("是否為 Identity", x => x.IsIdentity, fieldStyleGenerator: _ => centerFieldStyle)
-            .Add("描述", x => x.ColumnDescription);
+            .Add("欄位名稱", x => x.ColumnName, header, x => columnRows.Left(x.Record))
+            .Add("欄位型別", x => x.ColumnType, header, x => columnRows.Left(x.Record))
+            .Add("預設值", x => x.ColumnDefault, header, x => columnRows.Left(x.Record))
+            .Add("是否允許 Null", x => x.IsNullable, header, x => columnRows.Center(x.Record))
+            .Add("是否為 PK", x => x.IsPrimaryKey, header, x => columnRows.Center(x.Record))
+            .Add("是否為 Identity", x => x.IsIdentity, header, x => columnRows.Center(x.Record))
+            .Add("描述", x => x.ColumnDescription, header, x => columnRows.Left(x.Record));
 
         sheet.AddTemplate(headerTemplate)
             .AddTemplate(columnsTemplate);
 
         if (indexes.Count > 0) {
+            ExcelRowStyles<DatabaseIndexSchema> indexRows = new(styles, indexes);
             RecordSetTemplate<DatabaseIndexSchema> indexesTemplate = new(indexes) { RecordHeight = Constants.AutoFitRowHeight };
-            indexesTemplate.Columns.Add("索引名稱", x => x.IndexName)
-                .Add("是否為 PK", x => x.IsPrimaryKey, fieldStyleGenerator: _ => centerFieldStyle)
-                .Add("是否為叢集索引", x => x.IsClustered, fieldStyleGenerator: _ => centerFieldStyle)
-                .Add("是否為唯一索引", x => x.IsUnique, fieldStyleGenerator: _ => centerFieldStyle)
-                .Add("欄位", x => x.Columns, x => x.UseValue(static value => NormalizeMultilineText(value.Value)))
-                .Add("Include 欄位", x => x.IncludedColumns, x => x.UseValue(static value => NormalizeMultilineText(value.Value)));
+            indexesTemplate.Columns.Add("索引名稱", x => x.IndexName, header, x => indexRows.Left(x.Record))
+                .Add("是否為 PK", x => x.IsPrimaryKey, header, x => indexRows.Center(x.Record))
+                .Add("是否為叢集索引", x => x.IsClustered, header, x => indexRows.Center(x.Record))
+                .Add("是否為唯一索引", x => x.IsUnique, header, x => indexRows.Center(x.Record))
+                .Add(
+                    "欄位", x => x.Columns, x => x.UseValue(static value => NormalizeMultilineText(value.Value)),
+                    header, x => indexRows.Left(x.Record)
+                )
+                .Add(
+                    "Include 欄位", x => x.IncludedColumns,
+                    x => x.UseValue(static value => NormalizeMultilineText(value.Value)),
+                    header, x => indexRows.Left(x.Record)
+                );
 
             sheet.AddTemplate(new GridTemplate().CreateRow())
                 .AddTemplate(indexesTemplate);
         }
 
         if (relationships.Count > 0) {
+            ExcelRowStyles<DatabaseForeignKeySchema> relationRows = new(styles, relationships);
             RecordSetTemplate<DatabaseForeignKeySchema> relationshipsTemplate = new(relationships) {
                 RecordHeight = Constants.AutoFitRowHeight
             };
-            relationshipsTemplate.Columns.Add("外鍵名稱", x => x.ForeignKeyName)
-                .Add("來源欄位", x => x.SourceColumnName)
-                .Add("參考 Schema", x => x.ReferencedSchemaName)
-                .Add("參考資料表", x => x.ReferencedTableName)
-                .Add("參考欄位", x => x.ReferencedColumnName)
-                .Add("欄位順序", x => x.ColumnOrder, fieldStyleGenerator: _ => centerFieldStyle);
+            relationshipsTemplate.Columns.Add("外鍵名稱", x => x.ForeignKeyName, header, x => relationRows.Left(x.Record))
+                .Add("來源欄位", x => x.SourceColumnName, header, x => relationRows.Left(x.Record))
+                .Add("參考 Schema", x => x.ReferencedSchemaName, header, x => relationRows.Left(x.Record))
+                .Add("參考資料表", x => x.ReferencedTableName, header, x => relationRows.Left(x.Record))
+                .Add("參考欄位", x => x.ReferencedColumnName, header, x => relationRows.Left(x.Record))
+                .Add("欄位順序", x => x.ColumnOrder, header, x => relationRows.Center(x.Record));
 
             sheet.AddTemplate(new GridTemplate().CreateRow())
                 .AddTemplate(relationshipsTemplate);
@@ -1101,6 +1139,14 @@ public sealed partial class SchemaExportOrchestrator {
             .SetColumnWidth(4, 25D)
             .SetColumnWidth(5, 50D)
             .SetColumnWidth(6, 18D);
+        styles.ApplyDetailSheet(sheet);
+    }
+
+    private static bool IsPrimaryKeyColumn(DatabaseColumnSchema column) {
+        // IsPrimaryKey 由各資料庫提供者以 YES / NO 字串回傳；判定值與 SchemaSummaryMarkdownBuilder 一致。
+        return string.Equals(column.IsPrimaryKey, "YES", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(column.IsPrimaryKey, "TRUE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(column.IsPrimaryKey, "1", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildObjectNameKey(string schemaName, string objectName) {
