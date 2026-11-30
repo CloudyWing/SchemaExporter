@@ -13,7 +13,8 @@
     "ExportProfiles": [ ... ],
     "LastSelectedProfileName": "...",
     "ExportResultOptions": { ... },
-    "Redaction": { ... }
+    "Redaction": { ... },
+    "ExcelStyle": { ... }
   }
 }
 ```
@@ -141,11 +142,13 @@ Desktop 的兩個儲存入口各自只寫入負責的欄位，儲存前會重新
 | 儲存入口 | 寫入欄位 |
 | --- | --- |
 | 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`、`LastSelectedConnectionName`、`LastSelectedProfileName` |
-| 設定頁「儲存」 | `Connections`、`ExportProfiles`、`Redaction` |
+| 設定頁「儲存」 | `Connections`、`ExportProfiles`、`Redaction`、`ExcelStyle` |
 
 ### 向下相容
 
 既有設定檔若仍包含 `GenerateAiContext`，讀取時會自動轉為 `GenerateSchemaSummary`；下次儲存後會輸出新欄位名稱。
+
+既有設定檔沒有 `ExcelStyle` 區段時，匯出使用預設樣式（見 [Schema.ExcelStyle](#schemaexcelstyle)），不需要手動修改設定檔。
 
 ### OverwriteStrategy 可用值
 
@@ -196,5 +199,70 @@ Redaction 只處理描述、預設值、routine 簽章與 routine 定義等 meta
   "SensitiveTextPatterns": [
     "AKIA[0-9A-Z]+"
   ]
+}
+```
+
+---
+
+## Schema.ExcelStyle
+
+控制匯出 Excel 活頁簿的字型、框線、凍結窗格、自動篩選與各區域的顏色，可在 Desktop 設定頁的「Excel 樣式」分頁編輯。Desktop 與 CLI 的所有匯出共用這一組設定。儲存後不需重開程式，下一次匯出即套用新設定；CLI 沒有對應的樣式參數，只讀這一份設定。
+
+設定檔沒有 `ExcelStyle` 區段，或區段缺少部分欄位時，缺少的欄位使用下表的預設值（「預設」樣式），不需要手動遷移。顏色欄位寫 `null` 或空字串表示無色，不會回到預設色。
+
+顏色使用 `#RRGGBB` 格式，英文字母不分大小寫。底色無色表示不填色，字色無色表示沿用活頁簿的預設字色（黑色）。字型名稱、字級或顏色不合規則時，Desktop 設定頁拒絕儲存，CLI 匯出會失敗並指出出錯的欄位，不會以預設樣式繼續匯出。
+
+| 欄位 | 型別 | 預設值 | 說明 |
+| --- | --- | --- | --- |
+| `FontName` | string | `"微軟正黑體"` | 全部儲存格的字型名稱，不檢查是否已安裝。未安裝時由 Excel 自行替代顯示。不可空白。 |
+| `FontSize` | int | `10` | 全部儲存格的字級，範圍為 1 至 409。 |
+| `BorderEnabled` | bool | `true` | 表格標題列與資料列是否加上框線。資料表明細頁頂端的物件資訊格沒有框線，不受此欄位影響。 |
+| `FreezeHeader` | bool | `true` | 是否凍結標題列。清單工作表（資料表清單、資料表欄位清單、程序與函數清單、外鍵關聯清單、匯出診斷）凍結第 1 列，資料表明細頁凍結頂端 2 列物件資訊。 |
+| `AutoFilter` | bool | `true` | 清單工作表是否開啟自動篩選。資料表明細頁不開啟。 |
+| `HeaderBackgroundColor` | string | `"#DDEBF7"` | 所有表格標題列的底色。 |
+| `HeaderFontColor` | string | `"#000000"` | 標題列的字色。 |
+| `HeaderBold` | bool | `true` | 標題列是否為粗體。 |
+| `LabelBackgroundColor` | string | `null` | 資料表明細頁頂端標籤格（「Schema：」「物件名稱：」等）的底色。 |
+| `LabelFontColor` | string | `"#000000"` | 標籤格的字色。 |
+| `LabelBold` | bool | `true` | 標籤格是否為粗體。 |
+| `ZebraEnabled` | bool | `false` | 是否啟用隔行底色。 |
+| `ZebraBackgroundColor` | string | `null` | 隔行（第 2、4、6 筆資料列）的底色。 |
+| `ZebraFontColor` | string | `null` | 隔行的字色。 |
+| `PrimaryKeyBackgroundColor` | string | `null` | 資料表明細頁欄位表中，主鍵欄位所在列的底色。 |
+| `PrimaryKeyFontColor` | string | `"#000000"` | 主鍵欄位所在列的字色。 |
+| `PrimaryKeyBold` | bool | `false` | 主鍵欄位所在列是否為粗體。 |
+
+隔行底色套用在所有表格的資料列，包含資料表明細頁的欄位表、索引表與外鍵表。主鍵欄位所在列同時屬於隔行時，整列以主鍵列的顏色與粗體設定為準。
+
+### 內建樣式
+
+Desktop 設定頁提供「預設」「列印用」「深色標題」「紅橘」四組內建樣式。按下按鈕只會把下列值填入設定頁的欄位，不會儲存，也不會改動字型名稱、字級、框線、凍結標題列與自動篩選；按「儲存」後才寫入設定檔。設定檔只保存欄位值，不保存所選內建樣式的名稱。
+
+| 欄位 | 預設 | 列印用 | 深色標題 | 紅橘 |
+| --- | --- | --- | --- | --- |
+| `HeaderBackgroundColor` | `#DDEBF7` | 無色 | `#1F4E79` | `#C00000` |
+| `HeaderFontColor` | `#000000` | `#000000` | `#FFFFFF` | `#FFFFFF` |
+| `HeaderBold` | `true` | `true` | `true` | `true` |
+| `LabelBackgroundColor` | 無色 | 無色 | `#DDEBF7` | `#FCE4D6` |
+| `LabelFontColor` | `#000000` | `#000000` | `#000000` | `#C00000` |
+| `LabelBold` | `true` | `true` | `true` | `true` |
+| `ZebraEnabled` | `false` | `false` | `false` | `true` |
+| `ZebraBackgroundColor` | 無色 | 無色 | 無色 | `#FCE4D6` |
+| `ZebraFontColor` | 無色 | 無色 | 無色 | 無色 |
+| `PrimaryKeyBackgroundColor` | 無色 | 無色 | 無色 | `#F4B183` |
+| `PrimaryKeyFontColor` | `#000000` | `#000000` | `#000000` | `#000000` |
+| `PrimaryKeyBold` | `false` | `true` | `false` | `false` |
+
+範例（只列出要調整的欄位，其餘欄位使用預設值）：
+
+```json
+"ExcelStyle": {
+  "FontName": "Arial",
+  "FontSize": 11,
+  "HeaderBackgroundColor": "#1F4E79",
+  "HeaderFontColor": "#FFFFFF",
+  "ZebraEnabled": true,
+  "ZebraBackgroundColor": "#F2F2F2",
+  "AutoFilter": false
 }
 ```

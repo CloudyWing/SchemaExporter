@@ -27,7 +27,7 @@
 
 ### 匯出產物
 
-- 主要輸出為 Excel 活頁簿。
+- 主要輸出為 Excel 活頁簿，樣式（字型、框線、凍結窗格、自動篩選與各區域顏色）可在 Desktop 設定頁的「Excel 樣式」分頁自訂，CLI 沿用同一份設定。
 - 可額外產生 manifest、JSON sidecar、Markdown sidecar、Schema Summary 等 artifact。
 - 可產生 schema snapshot，並與任一份既有 snapshot 進行 diff，輸出 JSON 或 Markdown 報告。
 
