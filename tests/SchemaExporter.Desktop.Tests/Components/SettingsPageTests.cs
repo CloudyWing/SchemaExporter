@@ -2,9 +2,12 @@ using System.Security.Cryptography;
 using AngleSharp.Dom;
 using Bunit;
 using CloudyWing.SchemaExporter.Core;
+using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Desktop.Components.Pages;
 using CloudyWing.SchemaExporter.Desktop.State;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -102,6 +105,166 @@ public sealed class SettingsPageTests {
         cut.WaitForState(() => cut.Markup.Contains("無法儲存主題設定", StringComparison.Ordinal));
 
         Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain("無法儲存主題設定"));
+    }
+
+    [Test]
+    public void Render_WhenLoaded_ShowsFourTabsWithExcelStyleLast() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+
+        Assert.That(
+            cut.FindAll(".mud-tab").Select(x => x.TextContent.Trim()),
+            Is.EqualTo(new[] { "連線", "匯出設定檔", "敏感資料遮罩", "Excel 樣式" })
+        );
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenActivated_ShowsPresetButtonsAndAllSeventeenControls() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        string[] labels = [
+            "標題列底色", "標題列字色", "標題列粗體", "標籤格底色", "標籤格字色", "標籤格粗體",
+            "啟用隔行底色", "隔行底色", "隔行字色", "主鍵列底色", "主鍵列字色", "主鍵列粗體",
+            "字型名稱", "字級", "框線", "凍結標題列", "自動篩選"
+        ];
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                cut.FindAll("button").Select(x => x.TextContent.Trim()),
+                Is.SupersetOf(new[] { "預設", "列印用", "深色標題", "紅橘" })
+            );
+            foreach (string label in labels) {
+                Assert.That(FindControl(cut, label), Is.Not.Null, label);
+            }
+
+            Assert.That(
+                cut.FindAll(".option-grid[role=group]").Select(x => x.GetAttribute("aria-label")),
+                Is.EqualTo(new[] { "標題列", "標籤格", "隔行底色", "主鍵列", "字型", "工作表" })
+            );
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenRedOrangeIsClicked_FillsColorFieldsAndKeepsFontAndDoesNotSave() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindButton(cut, "紅橘").Click();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(FindControl(cut, "標題列底色").GetAttribute("value"), Is.EqualTo("#C00000"));
+            Assert.That(FindControl(cut, "標題列字色").GetAttribute("value"), Is.EqualTo("#FFFFFF"));
+            Assert.That(FindControl(cut, "標籤格底色").GetAttribute("value"), Is.EqualTo("#FCE4D6"));
+            Assert.That(FindControl(cut, "標籤格字色").GetAttribute("value"), Is.EqualTo("#C00000"));
+            Assert.That(FindControl(cut, "隔行底色").GetAttribute("value"), Is.EqualTo("#FCE4D6"));
+            Assert.That(FindControl(cut, "主鍵列底色").GetAttribute("value"), Is.EqualTo("#F4B183"));
+            Assert.That(FindControl(cut, "啟用隔行底色").HasAttribute("checked"), Is.True);
+            Assert.That(FindControl(cut, "字型名稱").GetAttribute("value"), Is.EqualTo("微軟正黑體"));
+            Assert.That(FindControl(cut, "字級").GetAttribute("value"), Is.EqualTo("10"));
+            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenColorIsInvalid_ShowsErrorTextAndClearsItWhenValidOrEmpty() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        const string ErrorText = "請輸入 #RRGGBB 色碼，或留空。";
+        bool initialHasError = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+
+        FindControl(cut, "標題列底色").Input("red");
+        bool hasErrorAfterInvalid = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+        FindControl(cut, "標題列底色").Input("#DDEBF7");
+        bool hasErrorAfterValid = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+        FindControl(cut, "標題列底色").Input("");
+        bool hasErrorAfterEmpty = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(initialHasError, Is.False);
+            Assert.That(hasErrorAfterInvalid, Is.True);
+            Assert.That(hasErrorAfterValid, Is.False);
+            Assert.That(hasErrorAfterEmpty, Is.False);
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenZebraIsNotEnabled_DisablesZebraColorFields() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(FindControl(cut, "隔行底色").HasAttribute("disabled"), Is.True);
+            Assert.That(FindControl(cut, "隔行字色").HasAttribute("disabled"), Is.True);
+            Assert.That(cut.Markup, Does.Contain("勾選啟用後才能設定"));
+        }
+
+        FindControl(cut, "啟用隔行底色").Change(true);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(FindControl(cut, "隔行底色").HasAttribute("disabled"), Is.False);
+            Assert.That(FindControl(cut, "隔行字色").HasAttribute("disabled"), Is.False);
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenSaveFailsValidation_ShowsMessageInAlertAndStaysOnPage() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        const string Message = "Schema.ExcelStyle.HeaderBackgroundColor 必須是 #RRGGBB 格式的色碼，或留空表示無色：red";
+        host.SettingsService.SaveAsync(Arg.Any<SchemaOptions>())
+            .Returns(Task.FromException(new ExportValidationException(Message)));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        NavigationManager navigation = cut.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("settings");
+
+        FindButton(cut, "儲存").Click();
+        cut.WaitForState(() => cut.Markup.Contains(Message, StringComparison.Ordinal));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain(Message));
+            Assert.That(navigation.Uri, Does.EndWith("/settings"));
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenRendered_UsesNoColorPickerAndNoInlineStyle() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        IElement group = cut.Find("[role=group][aria-label=標題列]");
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(cut.Markup, Does.Not.Contain("mud-picker"));
+            Assert.That(cut.Markup, Does.Not.Contain("mud-color-picker"));
+            Assert.That(group.GetAttribute("style"), Is.Null);
+        }
+    }
+
+    private static IRenderedComponent<Settings> RenderExcelStyleTab(ComponentTestHost host) {
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+        cut.FindAll(".mud-tab").Single(x => x.TextContent.Contains("Excel 樣式", StringComparison.Ordinal)).Click();
+        cut.WaitForState(() => cut.Markup.Contains("標題列底色", StringComparison.Ordinal));
+
+        return cut;
+    }
+
+    private static IElement FindButton(IRenderedComponent<Settings> cut, string text) {
+        return cut.FindAll("button").Single(x => x.TextContent.Trim() == text);
+    }
+
+    private static IElement FindControl(IRenderedComponent<Settings> cut, string label) {
+        // 文字欄位與數字欄位以 label 的 for 屬性對應 input；核取方塊的 input 包在 label 內。
+        IElement? textLabel = cut.FindAll("label.mud-input-label")
+            .FirstOrDefault(x => x.TextContent.Trim() == label);
+        if (textLabel is not null) {
+            return cut.Find("#" + textLabel.GetAttribute("for"));
+        }
+
+        IElement checkboxLabel = cut.FindAll("label")
+            .First(x => x.QuerySelector("input[type=checkbox]") is not null
+                && x.TextContent.Trim().StartsWith(label, StringComparison.Ordinal));
+
+        return checkboxLabel.QuerySelector("input[type=checkbox]")!;
     }
 
     // bUnit 的 WaitForAssertion 會重試失敗的斷言，但 NUnit 4 會記錄每次失敗，因此改以 WaitForState 等待載入完成後再斷言。

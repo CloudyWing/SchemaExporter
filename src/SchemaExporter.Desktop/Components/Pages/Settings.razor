@@ -140,6 +140,60 @@
                         <MudTextField T="string" Label="敏感內容規則" @bind-Value="Workspace.SensitiveTextPatternsText" Lines="4" HelperText="每行一筆 Regex，比對描述、預設值與程式定義" />
                     </MudStack>
                 </MudTabPanel>
+
+                <MudTabPanel Text="Excel 樣式" Icon="@Icons.Material.Filled.Palette">
+                    <MudStack Spacing="3">
+                        <MudText Typo="Typo.h6">內建樣式</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">套用後會覆蓋下方的色彩與粗體設定，按「儲存」後才會生效。</MudText>
+                        <MudStack Row="true" Spacing="1">
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.Default))">預設</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.Print))">列印用</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.DarkHeader))">深色標題</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.RedOrange))">紅橘</MudButton>
+                        </MudStack>
+
+                        <MudText Typo="Typo.h6">上色區域</MudText>
+                        <div class="option-grid" role="group" aria-label="標題列">
+                            <MudTextField T="string" Label="標題列底色" @bind-Value="Workspace.ExcelStyle.HeaderBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.HeaderBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudTextField T="string" Label="標題列字色" @bind-Value="Workspace.ExcelStyle.HeaderFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.HeaderFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.HeaderBold" Color="Color.Primary" Label="標題列粗體" />
+                        </div>
+                        <div class="option-grid" role="group" aria-label="標籤格">
+                            <MudTextField T="string" Label="標籤格底色" @bind-Value="Workspace.ExcelStyle.LabelBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.LabelBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudTextField T="string" Label="標籤格字色" @bind-Value="Workspace.ExcelStyle.LabelFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.LabelFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.LabelBold" Color="Color.Primary" Label="標籤格粗體" />
+                        </div>
+                        <div class="option-grid" role="group" aria-label="隔行底色">
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.ZebraEnabled" Color="Color.Primary" Label="啟用隔行底色" />
+                            <MudTextField T="string" Label="隔行底色" @bind-Value="Workspace.ExcelStyle.ZebraBackgroundColor" Immediate="true" Placeholder="#RRGGBB" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" HelperText="@(Workspace.ExcelStyle.ZebraEnabled ? "留空表示無色" : "勾選啟用後才能設定")" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.ZebraBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudTextField T="string" Label="隔行字色" @bind-Value="Workspace.ExcelStyle.ZebraFontColor" Immediate="true" Placeholder="#RRGGBB" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" HelperText="@(Workspace.ExcelStyle.ZebraEnabled ? "留空表示無色" : "勾選啟用後才能設定")" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.ZebraFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                        </div>
+                        <div class="option-grid" role="group" aria-label="主鍵列">
+                            <MudTextField T="string" Label="主鍵列底色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.PrimaryKeyBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudTextField T="string" Label="主鍵列字色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.PrimaryKeyFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBold" Color="Color.Primary" Label="主鍵列粗體" />
+                        </div>
+
+                        <MudText Typo="Typo.h6">字型</MudText>
+                        <div class="option-grid" role="group" aria-label="字型">
+                            <MudTextField T="string" Label="字型名稱" @bind-Value="Workspace.ExcelStyle.FontName" Immediate="true" Error="@string.IsNullOrWhiteSpace(Workspace.ExcelStyle.FontName)" ErrorText="請輸入字型名稱。" />
+                            <MudNumericField T="int" Label="字級" @bind-Value="Workspace.ExcelStyle.FontSize" Min="1" Max="409" />
+                        </div>
+
+                        <MudText Typo="Typo.h6">工作表</MudText>
+                        <div class="option-grid" role="group" aria-label="工作表">
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.BorderEnabled" Color="Color.Primary">
+                                <span class="option-label">框線<small>標題列與資料列加上框線</small></span>
+                            </MudCheckBox>
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.FreezeHeader" Color="Color.Primary">
+                                <span class="option-label">凍結標題列<small>清單工作表凍結標題列，資料表明細頁凍結頂端物件資訊</small></span>
+                            </MudCheckBox>
+                            <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.AutoFilter" Color="Color.Primary">
+                                <span class="option-label">自動篩選<small>清單工作表的標題列顯示篩選按鈕</small></span>
+                            </MudCheckBox>
+                        </div>
+                    </MudStack>
+                </MudTabPanel>
             </MudTabs>
         </MudPaper>
 
