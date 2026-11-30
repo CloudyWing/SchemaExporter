@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Infrastructure.Configuration;
@@ -102,6 +103,166 @@ public sealed class JsonSettingsServiceCompatibilityTests {
             Assert.That(options.Redaction.SensitiveNamePatterns, Contains.Item("password"));
             Assert.That(options.Redaction.SensitiveTextPatterns, Is.Empty);
         }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleSectionIsMissing_UsesDefaultStyle() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson());
+        JsonSettingsService sut = new();
+
+        SchemaOptions readResult = await sut.ReadAsync();
+        SchemaOptions loadResult = await sut.LoadAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(readResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(loadResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(loadResult.ExcelStyle.FontName, Is.EqualTo("微軟正黑體"));
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleHasPartialProperties_KeepsDefaultsForOthers() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateAppSettingsJson("""{ "FontSize": 12 }"""));
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(result.ExcelStyle.FontName, Is.EqualTo("微軟正黑體"));
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenColorIsExplicitNull_KeepsNullInsteadOfDefault() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(
+            scope.UserConfigPath,
+            CreateAppSettingsJson("""{ "HeaderBackgroundColor": null }""")
+        );
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.Null);
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleIsNull_UsesDefaultStyle() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateAppSettingsJson("null"));
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result.ExcelStyle, Is.Not.Null);
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(10));
+        }
+    }
+
+    [Test]
+    public async Task SaveAsync_WhenExcelStyleIsCustomized_RoundTripsEveryProperty() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson());
+        JsonSettingsService sut = new();
+        SchemaOptions options = await sut.ReadAsync();
+        options.ExcelStyle = new ExcelStyleOptions {
+            FontName = "Arial",
+            FontSize = 12,
+            BorderEnabled = false,
+            FreezeHeader = false,
+            AutoFilter = false,
+            HeaderBackgroundColor = "#1F4E79",
+            HeaderFontColor = "#FFFFFF",
+            HeaderBold = false,
+            LabelBackgroundColor = "#FCE4D6",
+            LabelFontColor = "#C00000",
+            LabelBold = false,
+            ZebraEnabled = true,
+            ZebraBackgroundColor = "#FCE4D6",
+            ZebraFontColor = "#111111",
+            PrimaryKeyBackgroundColor = "#F4B183",
+            PrimaryKeyFontColor = "#222222",
+            PrimaryKeyBold = true
+        };
+
+        await sut.SaveAsync(options);
+
+        SchemaOptions result = await sut.ReadAsync();
+        JsonNode? root = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath));
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(root?["Schema"]?["ExcelStyle"], Is.Not.Null);
+            Assert.That(result.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(result.ExcelStyle.BorderEnabled, Is.False);
+            Assert.That(result.ExcelStyle.FreezeHeader, Is.False);
+            Assert.That(result.ExcelStyle.AutoFilter, Is.False);
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#1F4E79"));
+            Assert.That(result.ExcelStyle.HeaderFontColor, Is.EqualTo("#FFFFFF"));
+            Assert.That(result.ExcelStyle.HeaderBold, Is.False);
+            Assert.That(result.ExcelStyle.LabelBackgroundColor, Is.EqualTo("#FCE4D6"));
+            Assert.That(result.ExcelStyle.LabelFontColor, Is.EqualTo("#C00000"));
+            Assert.That(result.ExcelStyle.LabelBold, Is.False);
+            Assert.That(result.ExcelStyle.ZebraEnabled, Is.True);
+            Assert.That(result.ExcelStyle.ZebraBackgroundColor, Is.EqualTo("#FCE4D6"));
+            Assert.That(result.ExcelStyle.ZebraFontColor, Is.EqualTo("#111111"));
+            Assert.That(result.ExcelStyle.PrimaryKeyBackgroundColor, Is.EqualTo("#F4B183"));
+            Assert.That(result.ExcelStyle.PrimaryKeyFontColor, Is.EqualTo("#222222"));
+            Assert.That(result.ExcelStyle.PrimaryKeyBold, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleColorIsInvalid_ThrowsWhileReadAsyncDoesNot() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(
+            scope.UserConfigPath,
+            CreateAppSettingsJson("""{ "HeaderBackgroundColor": "red" }""")
+        );
+        JsonSettingsService sut = new();
+
+        SchemaOptions readResult = await sut.ReadAsync();
+        ExportValidationException? exception = Assert.ThrowsAsync<ExportValidationException>(
+            async () => await sut.LoadAsync()
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(readResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("red"));
+            Assert.That(exception?.Message, Does.Contain("Schema.ExcelStyle.HeaderBackgroundColor"));
+        }
+    }
+
+    [Test]
+    public async Task SaveAsync_WhenExcelStyleColorIsInvalid_ThrowsAndLeavesFileUnchanged() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson());
+        byte[] before = await File.ReadAllBytesAsync(scope.UserConfigPath);
+        JsonSettingsService sut = new();
+        SchemaOptions options = await sut.ReadAsync();
+        options.ExcelStyle.HeaderBackgroundColor = "red";
+
+        Assert.ThrowsAsync<ExportValidationException>(async () => await sut.SaveAsync(options));
+
+        byte[] after = await File.ReadAllBytesAsync(scope.UserConfigPath);
+        Assert.That(after, Is.EqualTo(before));
+    }
+
+    private static string CreateAppSettingsJson(string excelStyleJson) {
+        JsonNode root = JsonNode.Parse(CreateLegacyAppSettingsJson())!;
+        root["Schema"]!["ExcelStyle"] = JsonNode.Parse(excelStyleJson);
+        return root.ToJsonString();
     }
 
     private static string CreateLegacyAppSettingsJson() {

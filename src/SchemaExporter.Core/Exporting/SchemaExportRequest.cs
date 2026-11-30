@@ -28,4 +28,9 @@ public sealed class SchemaExportRequest {
     /// 取得實際套用的敏感 metadata 遮罩選項。
     /// </summary>
     public SchemaRedactionOptions Redaction { get; init; } = new();
+
+    /// <summary>
+    /// 取得實際套用的 Excel 樣式選項；預設為內建的「預設」樣式。
+    /// </summary>
+    public ExcelStyleOptions ExcelStyle { get; init; } = new();
 }
