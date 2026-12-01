@@ -381,7 +381,7 @@ CloudyWing.SpreadsheetExporter 是一個建構式 Excel 匯出函式庫，以宣
 
 ### 初始化（SpreadsheetExporterBootstrapper）
 
-`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的 `App.OnStartup` 與 CLI 的 `Program.cs` 啟動時各呼叫一次，只設定 renderer 與函式庫的全域預設樣式。全域預設樣式採用「預設」樣式，作為儲存格未明確指定樣式時的後援：
+`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的 `App.OnStartup` 與 CLI 的 `Program.cs` 啟動時各呼叫一次，只設定 renderer 與函式庫的全域預設樣式。全域預設樣式採用 `ExcelStyleOptions` 的預設值（「紅橘」樣式），作為儲存格未明確指定樣式時的後援：
 
 ```csharp
 SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());

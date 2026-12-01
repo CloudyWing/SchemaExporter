@@ -35,12 +35,12 @@ public sealed class ExcelStyleOptions {
     /// <summary>
     /// 取得或設定所有表格標題列的底色。
     /// </summary>
-    public string? HeaderBackgroundColor { get; set; } = "#DDEBF7";
+    public string? HeaderBackgroundColor { get; set; } = "#C00000";
 
     /// <summary>
     /// 取得或設定所有表格標題列的字色。
     /// </summary>
-    public string? HeaderFontColor { get; set; } = "#000000";
+    public string? HeaderFontColor { get; set; } = "#FFFFFF";
 
     /// <summary>
     /// 取得或設定一個值，用以指出標題列是否為粗體。
@@ -50,12 +50,12 @@ public sealed class ExcelStyleOptions {
     /// <summary>
     /// 取得或設定資料表明細頁頂端標籤格的底色。
     /// </summary>
-    public string? LabelBackgroundColor { get; set; }
+    public string? LabelBackgroundColor { get; set; } = "#FCE4D6";
 
     /// <summary>
     /// 取得或設定資料表明細頁頂端標籤格的字色。
     /// </summary>
-    public string? LabelFontColor { get; set; } = "#000000";
+    public string? LabelFontColor { get; set; } = "#C00000";
 
     /// <summary>
     /// 取得或設定一個值，用以指出標籤格是否為粗體。
@@ -65,12 +65,12 @@ public sealed class ExcelStyleOptions {
     /// <summary>
     /// 取得或設定一個值，用以指出資料列是否交替上色。
     /// </summary>
-    public bool ZebraEnabled { get; set; }
+    public bool ZebraEnabled { get; set; } = true;
 
     /// <summary>
     /// 取得或設定隔行（第 2、4、6 筆資料列）的底色。
     /// </summary>
-    public string? ZebraBackgroundColor { get; set; }
+    public string? ZebraBackgroundColor { get; set; } = "#FCE4D6";
 
     /// <summary>
     /// 取得或設定隔行的字色。
@@ -80,7 +80,7 @@ public sealed class ExcelStyleOptions {
     /// <summary>
     /// 取得或設定資料表明細頁欄位表中主鍵欄位列的底色。
     /// </summary>
-    public string? PrimaryKeyBackgroundColor { get; set; }
+    public string? PrimaryKeyBackgroundColor { get; set; } = "#F4B183";
 
     /// <summary>
     /// 取得或設定資料表明細頁欄位表中主鍵欄位列的字色。

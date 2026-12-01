@@ -12,19 +12,61 @@ public sealed class ExcelStyleOptionsTests {
             Assert.That(sut.BorderEnabled, Is.True);
             Assert.That(sut.FreezeHeader, Is.True);
             Assert.That(sut.AutoFilter, Is.True);
-            Assert.That(sut.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
-            Assert.That(sut.HeaderFontColor, Is.EqualTo("#000000"));
+            Assert.That(sut.HeaderBackgroundColor, Is.EqualTo("#C00000"));
+            Assert.That(sut.HeaderFontColor, Is.EqualTo("#FFFFFF"));
             Assert.That(sut.HeaderBold, Is.True);
-            Assert.That(sut.LabelBackgroundColor, Is.Null);
-            Assert.That(sut.LabelFontColor, Is.EqualTo("#000000"));
+            Assert.That(sut.LabelBackgroundColor, Is.EqualTo("#FCE4D6"));
+            Assert.That(sut.LabelFontColor, Is.EqualTo("#C00000"));
             Assert.That(sut.LabelBold, Is.True);
-            Assert.That(sut.ZebraEnabled, Is.False);
-            Assert.That(sut.ZebraBackgroundColor, Is.Null);
+            Assert.That(sut.ZebraEnabled, Is.True);
+            Assert.That(sut.ZebraBackgroundColor, Is.EqualTo("#FCE4D6"));
             Assert.That(sut.ZebraFontColor, Is.Null);
-            Assert.That(sut.PrimaryKeyBackgroundColor, Is.Null);
+            Assert.That(sut.PrimaryKeyBackgroundColor, Is.EqualTo("#F4B183"));
             Assert.That(sut.PrimaryKeyFontColor, Is.EqualTo("#000000"));
             Assert.That(sut.PrimaryKeyBold, Is.False);
         }
+    }
+
+    [Test]
+    public void Constructor_WhenCreated_MatchesRedOrangePreset() {
+        ExcelStyleOptions sut = new();
+        ExcelStyleOptions redOrange = new() {
+            HeaderBackgroundColor = "#123456",
+            HeaderFontColor = "#123456",
+            HeaderBold = false,
+            LabelBackgroundColor = "#123456",
+            LabelFontColor = "#123456",
+            LabelBold = false,
+            ZebraEnabled = false,
+            ZebraBackgroundColor = "#123456",
+            ZebraFontColor = "#123456",
+            PrimaryKeyBackgroundColor = "#123456",
+            PrimaryKeyFontColor = "#123456",
+            PrimaryKeyBold = true
+        };
+        ExcelStylePresets.Apply(redOrange, ExcelStylePresetKind.RedOrange);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.HeaderBackgroundColor, Is.EqualTo(redOrange.HeaderBackgroundColor));
+            Assert.That(sut.HeaderFontColor, Is.EqualTo(redOrange.HeaderFontColor));
+            Assert.That(sut.HeaderBold, Is.EqualTo(redOrange.HeaderBold));
+            Assert.That(sut.LabelBackgroundColor, Is.EqualTo(redOrange.LabelBackgroundColor));
+            Assert.That(sut.LabelFontColor, Is.EqualTo(redOrange.LabelFontColor));
+            Assert.That(sut.LabelBold, Is.EqualTo(redOrange.LabelBold));
+            Assert.That(sut.ZebraEnabled, Is.EqualTo(redOrange.ZebraEnabled));
+            Assert.That(sut.ZebraBackgroundColor, Is.EqualTo(redOrange.ZebraBackgroundColor));
+            Assert.That(sut.ZebraFontColor, Is.EqualTo(redOrange.ZebraFontColor));
+            Assert.That(sut.PrimaryKeyBackgroundColor, Is.EqualTo(redOrange.PrimaryKeyBackgroundColor));
+            Assert.That(sut.PrimaryKeyFontColor, Is.EqualTo(redOrange.PrimaryKeyFontColor));
+            Assert.That(sut.PrimaryKeyBold, Is.EqualTo(redOrange.PrimaryKeyBold));
+        }
+    }
+
+    [Test]
+    public void ExcelStylePresetKind_WhenEnumerated_FollowsButtonOrderWithColorNames() {
+        string[] names = Enum.GetNames<ExcelStylePresetKind>();
+
+        Assert.That(names, Is.EqualTo(new[] { "RedOrange", "LightBlue", "DarkBlue", "Monochrome" }));
     }
 
     [TestCaseSource(nameof(PresetCases))]
@@ -77,7 +119,7 @@ public sealed class ExcelStyleOptionsTests {
 
     [Test]
     public void Apply_WhenTargetIsNull_ThrowsArgumentNullException() {
-        Assert.Throws<ArgumentNullException>(() => ExcelStylePresets.Apply(null!, ExcelStylePresetKind.Default));
+        Assert.Throws<ArgumentNullException>(() => ExcelStylePresets.Apply(null!, ExcelStylePresetKind.RedOrange));
     }
 
     [Test]
@@ -123,69 +165,18 @@ public sealed class ExcelStyleOptionsTests {
 
         ExcelStyleOptions copy = original.Clone();
         copy.FontName = "Arial";
-        copy.HeaderBackgroundColor = "#C00000";
-        copy.ZebraEnabled = true;
+        copy.HeaderBackgroundColor = "#DDEBF7";
+        copy.ZebraEnabled = false;
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(copy, Is.Not.SameAs(original));
             Assert.That(original.FontName, Is.EqualTo("微軟正黑體"));
-            Assert.That(original.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
-            Assert.That(original.ZebraEnabled, Is.False);
+            Assert.That(original.HeaderBackgroundColor, Is.EqualTo("#C00000"));
+            Assert.That(original.ZebraEnabled, Is.True);
         }
     }
 
     private static IEnumerable<TestCaseData> PresetCases() {
-        yield return new TestCaseData(
-            ExcelStylePresetKind.Default,
-            new ExcelStyleOptions {
-                HeaderBackgroundColor = "#DDEBF7",
-                HeaderFontColor = "#000000",
-                HeaderBold = true,
-                LabelBackgroundColor = null,
-                LabelFontColor = "#000000",
-                LabelBold = true,
-                ZebraEnabled = false,
-                ZebraBackgroundColor = null,
-                ZebraFontColor = null,
-                PrimaryKeyBackgroundColor = null,
-                PrimaryKeyFontColor = "#000000",
-                PrimaryKeyBold = false
-            }
-        ).SetName("Apply_Default");
-        yield return new TestCaseData(
-            ExcelStylePresetKind.Print,
-            new ExcelStyleOptions {
-                HeaderBackgroundColor = null,
-                HeaderFontColor = "#000000",
-                HeaderBold = true,
-                LabelBackgroundColor = null,
-                LabelFontColor = "#000000",
-                LabelBold = true,
-                ZebraEnabled = false,
-                ZebraBackgroundColor = null,
-                ZebraFontColor = null,
-                PrimaryKeyBackgroundColor = null,
-                PrimaryKeyFontColor = "#000000",
-                PrimaryKeyBold = true
-            }
-        ).SetName("Apply_Print");
-        yield return new TestCaseData(
-            ExcelStylePresetKind.DarkHeader,
-            new ExcelStyleOptions {
-                HeaderBackgroundColor = "#1F4E79",
-                HeaderFontColor = "#FFFFFF",
-                HeaderBold = true,
-                LabelBackgroundColor = "#DDEBF7",
-                LabelFontColor = "#000000",
-                LabelBold = true,
-                ZebraEnabled = false,
-                ZebraBackgroundColor = null,
-                ZebraFontColor = null,
-                PrimaryKeyBackgroundColor = null,
-                PrimaryKeyFontColor = "#000000",
-                PrimaryKeyBold = false
-            }
-        ).SetName("Apply_DarkHeader");
         yield return new TestCaseData(
             ExcelStylePresetKind.RedOrange,
             new ExcelStyleOptions {
@@ -203,5 +194,56 @@ public sealed class ExcelStyleOptionsTests {
                 PrimaryKeyBold = false
             }
         ).SetName("Apply_RedOrange");
+        yield return new TestCaseData(
+            ExcelStylePresetKind.LightBlue,
+            new ExcelStyleOptions {
+                HeaderBackgroundColor = "#DDEBF7",
+                HeaderFontColor = "#000000",
+                HeaderBold = true,
+                LabelBackgroundColor = null,
+                LabelFontColor = "#000000",
+                LabelBold = true,
+                ZebraEnabled = false,
+                ZebraBackgroundColor = null,
+                ZebraFontColor = null,
+                PrimaryKeyBackgroundColor = null,
+                PrimaryKeyFontColor = "#000000",
+                PrimaryKeyBold = false
+            }
+        ).SetName("Apply_LightBlue");
+        yield return new TestCaseData(
+            ExcelStylePresetKind.DarkBlue,
+            new ExcelStyleOptions {
+                HeaderBackgroundColor = "#1F4E79",
+                HeaderFontColor = "#FFFFFF",
+                HeaderBold = true,
+                LabelBackgroundColor = "#DDEBF7",
+                LabelFontColor = "#000000",
+                LabelBold = true,
+                ZebraEnabled = false,
+                ZebraBackgroundColor = null,
+                ZebraFontColor = null,
+                PrimaryKeyBackgroundColor = null,
+                PrimaryKeyFontColor = "#000000",
+                PrimaryKeyBold = false
+            }
+        ).SetName("Apply_DarkBlue");
+        yield return new TestCaseData(
+            ExcelStylePresetKind.Monochrome,
+            new ExcelStyleOptions {
+                HeaderBackgroundColor = null,
+                HeaderFontColor = "#000000",
+                HeaderBold = true,
+                LabelBackgroundColor = null,
+                LabelFontColor = "#000000",
+                LabelBold = true,
+                ZebraEnabled = false,
+                ZebraBackgroundColor = null,
+                ZebraFontColor = null,
+                PrimaryKeyBackgroundColor = null,
+                PrimaryKeyFontColor = "#000000",
+                PrimaryKeyBold = true
+            }
+        ).SetName("Apply_Monochrome");
     }
 }

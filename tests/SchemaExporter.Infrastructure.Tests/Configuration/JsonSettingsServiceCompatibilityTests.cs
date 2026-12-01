@@ -116,8 +116,8 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         SchemaOptions loadResult = await sut.LoadAsync();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(readResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
-            Assert.That(loadResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(readResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#C00000"));
+            Assert.That(loadResult.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#C00000"));
             Assert.That(loadResult.ExcelStyle.FontName, Is.EqualTo("微軟正黑體"));
         }
     }
@@ -134,7 +134,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         using (Assert.EnterMultipleScope()) {
             Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(12));
             Assert.That(result.ExcelStyle.FontName, Is.EqualTo("微軟正黑體"));
-            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#C00000"));
         }
     }
 
@@ -164,7 +164,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(result.ExcelStyle, Is.Not.Null);
-            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#C00000"));
             Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(10));
         }
     }

@@ -131,8 +131,8 @@ public sealed class SettingsPageTests {
         ];
         using (Assert.EnterMultipleScope()) {
             Assert.That(
-                cut.FindAll("button").Select(x => x.TextContent.Trim()),
-                Is.SupersetOf(new[] { "預設", "列印用", "深色標題", "紅橘" })
+                cut.FindAll("button").Select(x => x.TextContent.Trim()).Where(x => x is "紅橘" or "淺藍" or "深藍" or "黑白"),
+                Is.EqualTo(new[] { "紅橘", "淺藍", "深藍", "黑白" })
             );
             foreach (string label in labels) {
                 Assert.That(FindControl(cut, label), Is.Not.Null, label);
@@ -147,8 +147,13 @@ public sealed class SettingsPageTests {
 
     [Test]
     public void ExcelStyleTab_WhenRedOrangeIsClicked_FillsColorFieldsAndKeepsFontAndDoesNotSave() {
-        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        // 先載入與紅橘不同的配色，點擊前後的值才會不同，按鈕綁定失效時測試會失敗。
+        SchemaOptions options = ComponentTestHost.CreateOptions(@"C:\Exports");
+        ExcelStylePresets.Apply(options.ExcelStyle, ExcelStylePresetKind.Monochrome);
+        using ComponentTestHost host = new(options);
         IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        Assert.That(FindControl(cut, "啟用隔行底色").HasAttribute("checked"), Is.False);
 
         FindButton(cut, "紅橘").Click();
 
@@ -192,6 +197,13 @@ public sealed class SettingsPageTests {
     public void ExcelStyleTab_WhenZebraIsNotEnabled_DisablesZebraColorFields() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
         IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(FindControl(cut, "隔行底色").HasAttribute("disabled"), Is.False);
+            Assert.That(FindControl(cut, "隔行字色").HasAttribute("disabled"), Is.False);
+        }
+
+        FindControl(cut, "啟用隔行底色").Change(false);
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(FindControl(cut, "隔行底色").HasAttribute("disabled"), Is.True);

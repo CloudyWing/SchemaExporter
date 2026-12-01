@@ -75,9 +75,11 @@ public sealed class ExcelWorkbookHyperlinkTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenDefaultStyle_LinkCellsAreBlueUnderlinedAndKeepTheirAreaStyle() {
+    public async Task ExportAsync_WhenLightBlueStyle_LinkCellsAreBlueUnderlinedAndKeepTheirAreaStyle() {
         using TempDirectoryScope directory = new();
-        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreatePresetStyle(ExcelStylePresetKind.LightBlue)
+        );
         IXLWorksheet list = workbook.Worksheet(TableListSheetName);
         IXLWorksheet detail = workbook.Worksheet("dbo.Users");
 

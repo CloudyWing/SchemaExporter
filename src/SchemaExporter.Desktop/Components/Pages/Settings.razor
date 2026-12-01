@@ -146,10 +146,10 @@
                         <MudText Typo="Typo.h6">內建樣式</MudText>
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">套用後會覆蓋下方的色彩與粗體設定，按「儲存」後才會生效。</MudText>
                         <MudStack Row="true" Spacing="1">
-                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.Default))">預設</MudButton>
-                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.Print))">列印用</MudButton>
-                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.DarkHeader))">深色標題</MudButton>
                             <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.RedOrange))">紅橘</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.LightBlue))">淺藍</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.DarkBlue))">深藍</MudButton>
+                            <MudButton Variant="Variant.Outlined" OnClick="@(() => Workspace.ApplyExcelStylePreset(ExcelStylePresetKind.Monochrome))">黑白</MudButton>
                         </MudStack>
 
                         <MudText Typo="Typo.h6">上色區域</MudText>

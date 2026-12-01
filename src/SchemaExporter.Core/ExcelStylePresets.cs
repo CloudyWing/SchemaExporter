@@ -16,20 +16,20 @@ public static class ExcelStylePresets {
         ArgumentNullException.ThrowIfNull(target);
 
         switch (kind) {
-            case ExcelStylePresetKind.Default:
-                Set(target, "#DDEBF7", "#000000", null, "#000000", false, null, null, null, "#000000", false);
-                break;
-            case ExcelStylePresetKind.Print:
-                Set(target, null, "#000000", null, "#000000", false, null, null, null, "#000000", true);
-                break;
-            case ExcelStylePresetKind.DarkHeader:
-                Set(target, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, null, "#000000", false);
-                break;
             case ExcelStylePresetKind.RedOrange:
                 Set(
                     target, "#C00000", "#FFFFFF", "#FCE4D6", "#C00000",
                     true, "#FCE4D6", null, "#F4B183", "#000000", false
                 );
+                break;
+            case ExcelStylePresetKind.LightBlue:
+                Set(target, "#DDEBF7", "#000000", null, "#000000", false, null, null, null, "#000000", false);
+                break;
+            case ExcelStylePresetKind.DarkBlue:
+                Set(target, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, null, "#000000", false);
+                break;
+            case ExcelStylePresetKind.Monochrome:
+                Set(target, null, "#000000", null, "#000000", false, null, null, null, "#000000", true);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "不是已定義的內建樣式。");

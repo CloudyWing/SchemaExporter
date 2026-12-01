@@ -435,7 +435,7 @@ public sealed class CliRunnerTests {
         IXLWorksheet tableList = workbook.Worksheet("資料表清單");
         using (Assert.EnterMultipleScope()) {
             Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success));
-            Assert.That(FillOf(tableList.Cell("A1")), Is.EqualTo("FFDDEBF7"));
+            Assert.That(FillOf(tableList.Cell("A1")), Is.EqualTo("FFC00000"));
             Assert.That(tableList.SheetView.SplitRow, Is.EqualTo(1));
             Assert.That(tableList.AutoFilter.IsEnabled, Is.True);
         }

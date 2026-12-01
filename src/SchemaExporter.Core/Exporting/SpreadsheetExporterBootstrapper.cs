@@ -12,7 +12,7 @@ public static class SpreadsheetExporterBootstrapper {
     private static bool isConfigured;
 
     /// <summary>
-    /// 設定試算表 renderer，並以「預設」樣式設定函式庫的全域預設樣式，作為未顯式指定樣式的儲存格的後援。
+    /// 設定試算表 renderer，並以 <see cref="ExcelStyleOptions"/> 的預設樣式設定函式庫的全域預設樣式，作為未顯式指定樣式的儲存格的後援。
     /// </summary>
     public static void Configure() {
         lock (SyncRoot) {

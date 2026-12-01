@@ -65,10 +65,10 @@ public sealed class SettingsWorkspaceTests {
         }
     }
 
-    [TestCase(ExcelStylePresetKind.Default, "#DDEBF7", "#000000", null, "#000000", false, null, null, "#000000", false)]
-    [TestCase(ExcelStylePresetKind.Print, null, "#000000", null, "#000000", false, null, null, "#000000", true)]
-    [TestCase(ExcelStylePresetKind.DarkHeader, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, "#000000", false)]
     [TestCase(ExcelStylePresetKind.RedOrange, "#C00000", "#FFFFFF", "#FCE4D6", "#C00000", true, "#FCE4D6", "#F4B183", "#000000", false)]
+    [TestCase(ExcelStylePresetKind.LightBlue, "#DDEBF7", "#000000", null, "#000000", false, null, null, "#000000", false)]
+    [TestCase(ExcelStylePresetKind.DarkBlue, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, "#000000", false)]
+    [TestCase(ExcelStylePresetKind.Monochrome, null, "#000000", null, "#000000", false, null, null, "#000000", true)]
     public async Task ApplyExcelStylePreset_WhenKindIsApplied_FillsColorFieldsAndKeepsFontAndSheetSwitches(
         ExcelStylePresetKind kind,
         string? headerBackground,

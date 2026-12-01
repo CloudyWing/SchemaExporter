@@ -77,6 +77,16 @@ internal static class ExcelStyleTestData {
         };
     }
 
+    /// <summary>
+    /// 建立套用指定內建樣式的設定，其餘屬性維持預設值。
+    /// </summary>
+    public static ExcelStyleOptions CreatePresetStyle(ExcelStylePresetKind kind) {
+        ExcelStyleOptions style = new();
+        ExcelStylePresets.Apply(style, kind);
+
+        return style;
+    }
+
     public static SchemaConnection CreateConnection(string name = "Primary") {
         return new SchemaConnection {
             Name = name,

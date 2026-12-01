@@ -19,9 +19,29 @@ public sealed class ExcelWorkbookStyleTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenDefaultStyle_HeaderRowsUseLightBlueBoldBlackFontWithBorders() {
+    public async Task ExportAsync_WhenDefaultStyle_HeaderRowsUseRedBoldWhiteFontWithBorders() {
         using TempDirectoryScope directory = new();
         using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+
+        List<IXLCell> headerCells = GetAllHeaderCells(workbook);
+
+        Assert.That(headerCells, Is.Not.Empty);
+        foreach (IXLCell cell in headerCells) {
+            using (Assert.EnterMultipleScope()) {
+                Assert.That(FillOf(cell), Is.EqualTo("C00000"), $"{cell.Worksheet.Name}!{cell.Address}");
+                Assert.That(cell.Style.Font.Bold, Is.True, cell.Address.ToString());
+                Assert.That(FontColorOf(cell), Is.EqualTo("FFFFFF"), cell.Address.ToString());
+                Assert.That(HasAllBorders(cell), Is.True, cell.Address.ToString());
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenLightBlueStyle_HeaderRowsUseLightBlueBoldBlackFontWithBorders() {
+        using TempDirectoryScope directory = new();
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreatePresetStyle(ExcelStylePresetKind.LightBlue)
+        );
 
         List<IXLCell> headerCells = GetAllHeaderCells(workbook);
 
@@ -70,9 +90,11 @@ public sealed class ExcelWorkbookStyleTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenDefaultStyle_DetailSheetFreezesInfoRowsWithoutAutoFilterAndKeepsLabelsBold() {
+    public async Task ExportAsync_WhenLightBlueStyle_DetailSheetFreezesInfoRowsWithoutAutoFilterAndKeepsLabelsBold() {
         using TempDirectoryScope directory = new();
-        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreatePresetStyle(ExcelStylePresetKind.LightBlue)
+        );
         IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
 
         using (Assert.EnterMultipleScope()) {
@@ -90,13 +112,35 @@ public sealed class ExcelWorkbookStyleTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenDefaultStyle_DataRowsHaveNoFillIncludingPrimaryKeyRow() {
+    public async Task ExportAsync_WhenLightBlueStyle_DataRowsHaveNoFillIncludingPrimaryKeyRow() {
         using TempDirectoryScope directory = new();
-        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreatePresetStyle(ExcelStylePresetKind.LightBlue)
+        );
 
         IEnumerable<IXLCell> detailCells = GetDetailColumnDataCells(workbook).SelectMany(x => x);
         foreach (IXLCell cell in GetColumnListDataCells(workbook).Concat(detailCells)) {
             Assert.That(FillOf(cell), Is.EqualTo("None"), $"{cell.Worksheet.Name}!{cell.Address}");
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenDefaultStyle_LabelsZebraAndPrimaryKeyRowUseRedOrangeColors() {
+        using TempDirectoryScope directory = new();
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+        IXLWorksheet columnList = workbook.Worksheet(ColumnListSheetName);
+        IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        int columnHeaderRow = FindRow(detail, "欄位名稱");
+
+        using (Assert.EnterMultipleScope()) {
+            foreach (string address in new[] { "A1", "D1", "A2", "D2" }) {
+                Assert.That(FillOf(detail.Cell(address)), Is.EqualTo("FCE4D6"), address);
+                Assert.That(FontColorOf(detail.Cell(address)), Is.EqualTo("C00000"), address);
+            }
+
+            AssertRowFill(columnList, 2, 9, "None");
+            AssertRowFill(columnList, 3, 9, "FCE4D6");
+            AssertRowFill(detail, columnHeaderRow + 2, DetailColumnTableWidth, "F4B183");
         }
     }
 
@@ -278,7 +322,7 @@ public sealed class ExcelWorkbookStyleTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenLegacyOverloadIsUsed_UsesDefaultStyle() {
+    public async Task ExportAsync_WhenLegacyOverloadIsUsed_UsesRedOrangeDefaultStyle() {
         using TempDirectoryScope directory = new();
         SchemaExportOrchestrator sut = CreateOrchestrator(
             CreateProviderFactory(CreateSchemaExport())
@@ -294,7 +338,7 @@ public sealed class ExcelWorkbookStyleTests {
         using XLWorkbook workbook = OpenWorkbook(result.OutputFilePath);
         Assert.That(
             FillOf(workbook.Worksheet(TableListSheetName).Cell("A1")),
-            Is.EqualTo("DDEBF7")
+            Is.EqualTo("C00000")
         );
     }
 
