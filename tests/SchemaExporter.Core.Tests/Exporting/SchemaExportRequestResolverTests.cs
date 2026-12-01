@@ -150,6 +150,20 @@ public sealed class SchemaExportRequestResolverTests {
         Assert.That(exception?.Message, Does.Contain("Missing"));
     }
 
+    [Test]
+    public void Resolve_WhenSchemaOptionsHaveExcelStyle_PassesSameExcelStyleToRequest() {
+        SchemaOptions options = CreateOptions();
+        options.ExcelStyle = new ExcelStyleOptions { HeaderBackgroundColor = "#1F4E79" };
+        SchemaExportRequestResolver sut = new();
+
+        SchemaExportRequest result = sut.Resolve(options, "Primary", "Default");
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result.ExcelStyle, Is.SameAs(options.ExcelStyle));
+            Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#1F4E79"));
+        }
+    }
+
     private static SchemaOptions CreateOptions() {
         return new SchemaOptions {
             ExportPath = @"C:\Default",

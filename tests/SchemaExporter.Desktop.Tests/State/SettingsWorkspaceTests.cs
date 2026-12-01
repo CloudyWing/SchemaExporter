@@ -40,6 +40,136 @@ public sealed class SettingsWorkspaceTests {
             Assert.That(savedOptions.Redaction.Enabled, Is.True);
             Assert.That(savedOptions.Redaction.ReplacementText, Is.EqualTo("[HIDDEN]"));
             Assert.That(savedOptions.Redaction.SensitiveNamePatterns, Is.EqualTo(new[] { "password", "token" }));
+            Assert.That(savedOptions.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(savedOptions.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(savedOptions.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#1F4E79"));
+            Assert.That(savedOptions.ExcelStyle.ZebraEnabled, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenSettingsHaveExcelStyle_ExposesCopyThatDoesNotAffectSource() {
+        SchemaOptions loadedOptions = CreateOptions();
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+
+        await sut.LoadAsync();
+        sut.ExcelStyle.HeaderBackgroundColor = "#C00000";
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.ExcelStyle, Is.Not.SameAs(loadedOptions.ExcelStyle));
+            Assert.That(sut.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(sut.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(loadedOptions.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#1F4E79"));
+        }
+    }
+
+    [TestCase(ExcelStylePresetKind.RedOrange, "#C00000", "#FFFFFF", "#FCE4D6", "#C00000", true, "#FCE4D6", "#F4B183", "#000000", false)]
+    [TestCase(ExcelStylePresetKind.LightBlue, "#DDEBF7", "#000000", null, "#000000", false, null, null, "#000000", false)]
+    [TestCase(ExcelStylePresetKind.DarkBlue, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, "#000000", false)]
+    [TestCase(ExcelStylePresetKind.Monochrome, null, "#000000", null, "#000000", false, null, null, "#000000", true)]
+    public async Task ApplyExcelStylePreset_WhenKindIsApplied_FillsColorFieldsAndKeepsFontAndSheetSwitches(
+        ExcelStylePresetKind kind,
+        string? headerBackground,
+        string? headerFont,
+        string? labelBackground,
+        string? labelFont,
+        bool zebraEnabled,
+        string? zebraBackground,
+        string? primaryKeyBackground,
+        string? primaryKeyFont,
+        bool primaryKeyBold
+    ) {
+        SchemaOptions loadedOptions = CreateOptions();
+        loadedOptions.ExcelStyle.BorderEnabled = false;
+        loadedOptions.ExcelStyle.FreezeHeader = false;
+        loadedOptions.ExcelStyle.AutoFilter = false;
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+
+        sut.ApplyExcelStylePreset(kind);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.ExcelStyle.HeaderBackgroundColor, Is.EqualTo(headerBackground));
+            Assert.That(sut.ExcelStyle.HeaderFontColor, Is.EqualTo(headerFont));
+            Assert.That(sut.ExcelStyle.HeaderBold, Is.True);
+            Assert.That(sut.ExcelStyle.LabelBackgroundColor, Is.EqualTo(labelBackground));
+            Assert.That(sut.ExcelStyle.LabelFontColor, Is.EqualTo(labelFont));
+            Assert.That(sut.ExcelStyle.LabelBold, Is.True);
+            Assert.That(sut.ExcelStyle.ZebraEnabled, Is.EqualTo(zebraEnabled));
+            Assert.That(sut.ExcelStyle.ZebraBackgroundColor, Is.EqualTo(zebraBackground));
+            Assert.That(sut.ExcelStyle.ZebraFontColor, Is.Null);
+            Assert.That(sut.ExcelStyle.PrimaryKeyBackgroundColor, Is.EqualTo(primaryKeyBackground));
+            Assert.That(sut.ExcelStyle.PrimaryKeyFontColor, Is.EqualTo(primaryKeyFont));
+            Assert.That(sut.ExcelStyle.PrimaryKeyBold, Is.EqualTo(primaryKeyBold));
+            Assert.That(sut.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(sut.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(sut.ExcelStyle.BorderEnabled, Is.False);
+            Assert.That(sut.ExcelStyle.FreezeHeader, Is.False);
+            Assert.That(sut.ExcelStyle.AutoFilter, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task ApplyExcelStylePreset_WhenApplied_DoesNotSaveSettings() {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(CreateOptions()));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+
+        sut.ApplyExcelStylePreset(ExcelStylePresetKind.RedOrange);
+
+        await settingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+    }
+
+    [Test]
+    public async Task SaveAsync_WhenExcelStyleHasUntidyInput_NormalizesColorsAndFontName() {
+        SchemaOptions loadedOptions = CreateOptions();
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
+        SchemaOptions? savedOptions = null;
+        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+        sut.ExcelStyle.HeaderBackgroundColor = "  #ddebf7 ";
+        sut.ExcelStyle.HeaderFontColor = "";
+        sut.ExcelStyle.LabelBackgroundColor = "   ";
+        sut.ExcelStyle.PrimaryKeyBackgroundColor = "#f4b183";
+        sut.ExcelStyle.FontName = "  Calibri  ";
+
+        bool result = await sut.SaveAsync();
+
+        Assert.That(savedOptions, Is.Not.Null);
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.True);
+            Assert.That(savedOptions!.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#DDEBF7"));
+            Assert.That(savedOptions.ExcelStyle.HeaderFontColor, Is.Null);
+            Assert.That(savedOptions.ExcelStyle.LabelBackgroundColor, Is.Null);
+            Assert.That(savedOptions.ExcelStyle.PrimaryKeyBackgroundColor, Is.EqualTo("#F4B183"));
+            Assert.That(savedOptions.ExcelStyle.FontName, Is.EqualTo("Calibri"));
+        }
+    }
+
+    [Test]
+    public async Task SaveAsync_WhenExcelStyleValidationFails_ReturnsFalseAndKeepsEditedStyle() {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(CreateOptions()));
+        settingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(
+            Task.FromException(new ExportValidationException("Schema.ExcelStyle.HeaderBackgroundColor 必須是 #RRGGBB 格式的色碼，或留空表示無色：red"))
+        );
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+        sut.ExcelStyle.HeaderBackgroundColor = "red";
+
+        bool result = await sut.SaveAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.False);
+            Assert.That(sut.ErrorMessage, Does.Contain("Schema.ExcelStyle.HeaderBackgroundColor"));
+            Assert.That(sut.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("red"));
         }
     }
 
@@ -265,6 +395,12 @@ public sealed class SettingsWorkspaceTests {
             ],
             ExportResultOptions = new ExportResultOptions { GenerateSchemaSummary = true },
             Redaction = new SchemaRedactionOptions { Enabled = true },
+            ExcelStyle = new ExcelStyleOptions {
+                FontName = "Arial",
+                FontSize = 12,
+                HeaderBackgroundColor = "#1F4E79",
+                ZebraEnabled = true
+            },
             LastSelectedConnectionName = "Primary",
             LastSelectedProfileName = "Full"
         };

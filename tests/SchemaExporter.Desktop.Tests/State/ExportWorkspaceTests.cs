@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.Exporting.Snapshots;
@@ -84,6 +85,72 @@ public sealed class ExportWorkspaceTests {
             Assert.That(sut.StatusKind, Is.EqualTo(statusKindBeforeSave));
             promptService.Received(1).Notify(StatusKind.Success, "已將目前選項儲存為預設值。");
             promptService.Received(1).Notify(Arg.Any<StatusKind>(), Arg.Any<string>());
+        }
+    }
+
+    [Test]
+    public async Task SaveDefaultsAsync_WhenLatestSettingsHaveExcelStyle_KeepsItInsteadOfResettingToDefault() {
+        SchemaOptions initialOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
+        SchemaOptions latestOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
+        latestOptions.ExcelStyle = new ExcelStyleOptions {
+            FontName = "Arial",
+            FontSize = 12,
+            HeaderBackgroundColor = "#1F4E79",
+            ZebraEnabled = true,
+            ZebraBackgroundColor = "#FCE4D6",
+            PrimaryKeyBold = true
+        };
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.LoadAsync().Returns(Task.FromResult(initialOptions));
+        settingsService.ReadAsync().Returns(Task.FromResult(latestOptions));
+        SchemaOptions? savedOptions = null;
+        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        ExportWorkspace sut = CreateWorkspace(settingsService);
+        await sut.ReloadSettingsAsync();
+
+        await sut.SaveDefaultsAsync();
+
+        Assert.That(savedOptions, Is.Not.Null);
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(savedOptions!.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(savedOptions.ExcelStyle.FontSize, Is.EqualTo(12));
+            Assert.That(savedOptions.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#1F4E79"));
+            Assert.That(savedOptions.ExcelStyle.ZebraEnabled, Is.True);
+            Assert.That(savedOptions.ExcelStyle.ZebraBackgroundColor, Is.EqualTo("#FCE4D6"));
+            Assert.That(savedOptions.ExcelStyle.PrimaryKeyBold, Is.True);
+            Assert.That(savedOptions.ExcelStyle.HeaderBackgroundColor, Is.Not.EqualTo(new ExcelStyleOptions().HeaderBackgroundColor));
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_AfterSettingsReload_UsesLatestExcelStyleWithoutRestart() {
+        using TemporaryDirectory directory = new();
+        SchemaConnection connection = CreateConnection("Primary", null);
+        SchemaOptions firstOptions = CreateSchemaOptions(
+            directory.Path, null, null, new ExportResultOptions { UseTimestamp = false, OverwriteStrategy = OverwriteStrategy.Overwrite },
+            connections: [connection]
+        );
+        firstOptions.ExcelStyle.HeaderBackgroundColor = "#1F4E79";
+        SchemaOptions secondOptions = CreateSchemaOptions(
+            directory.Path, null, null, new ExportResultOptions { UseTimestamp = false, OverwriteStrategy = OverwriteStrategy.Overwrite },
+            connections: [connection]
+        );
+        secondOptions.ExcelStyle.HeaderBackgroundColor = "#C00000";
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.LoadAsync().Returns(Task.FromResult(firstOptions));
+        ExportWorkspace sut = CreateWorkspace(settingsService, CreateProviderFactory(connection));
+        await sut.ReloadSettingsAsync();
+
+        await sut.ExportAsync();
+        string firstFill = ReadFirstSheetHeaderFill(sut.LastResult!.OutputFilePath);
+        settingsService.LoadAsync().Returns(Task.FromResult(secondOptions));
+        await sut.ReloadSettingsAsync();
+        await sut.ExportAsync();
+        string secondFill = ReadFirstSheetHeaderFill(sut.LastResult!.OutputFilePath);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(firstFill, Is.EqualTo("FF1F4E79"));
+            Assert.That(secondFill, Is.EqualTo("FFC00000"));
         }
     }
 
@@ -534,6 +601,14 @@ public sealed class ExportWorkspaceTests {
         sut.OutputPath = " ";
 
         Assert.That(sut.CanExport, Is.False);
+    }
+
+    private static string ReadFirstSheetHeaderFill(string workbookPath) {
+        // 以複本開啟，避免鎖定輸出檔而使暫存目錄無法刪除。
+        using MemoryStream copy = new(File.ReadAllBytes(workbookPath));
+        using XLWorkbook workbook = new(copy);
+
+        return workbook.Worksheet("資料表清單").Cell("A1").Style.Fill.BackgroundColor.Color.ToArgb().ToString("X8");
     }
 
     private static ExportWorkspace CreateWorkspace(

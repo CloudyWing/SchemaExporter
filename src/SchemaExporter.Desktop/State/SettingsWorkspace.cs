@@ -8,7 +8,7 @@ using CloudyWing.SchemaExporter.Infrastructure.Security;
 namespace CloudyWing.SchemaExporter.Desktop.State;
 
 /// <summary>
-/// 保存設定頁的編輯狀態，負責連線、匯出設定檔與 Redaction 規則的讀取、編輯與儲存。
+/// 保存設定頁的編輯狀態，負責連線、匯出設定檔、Redaction 規則與 Excel 樣式的讀取、編輯與儲存。
 /// </summary>
 internal sealed class SettingsWorkspace {
     private readonly ISettingsService settingsService;
@@ -73,6 +73,11 @@ internal sealed class SettingsWorkspace {
     public string SensitiveTextPatternsText { get; set; } = "";
 
     /// <summary>
+    /// 取得目前編輯中的 Excel 樣式；載入時為設定檔內容的複本，修改不會影響設定檔，直到儲存為止。
+    /// </summary>
+    public ExcelStyleOptions ExcelStyle { get; private set; } = new();
+
+    /// <summary>
     /// 取得最近一次載入或儲存失敗的訊息；<see langword="null"/> 表示沒有錯誤。
     /// </summary>
     public string? ErrorMessage { get; private set; }
@@ -109,13 +114,22 @@ internal sealed class SettingsWorkspace {
         RedactionReplacementText = redaction.ReplacementText;
         SensitiveNamePatternsText = MultilineText.Join(redaction.SensitiveNamePatterns);
         SensitiveTextPatternsText = MultilineText.Join(redaction.SensitiveTextPatterns);
+        ExcelStyle = options.ExcelStyle.Clone();
 
         ErrorMessage = null;
         IsLoaded = true;
     }
 
     /// <summary>
-    /// 驗證並儲存連線、設定檔與 Redaction 規則。匯出資料夾、輸出選項與上次選取項目以設定檔最新內容為準。
+    /// 把指定內建樣式的顏色、粗體與隔行開關填入目前編輯中的 Excel 樣式。不改動字型、字級、框線、凍結與篩選，也不儲存。
+    /// </summary>
+    /// <param name="kind">內建樣式種類。</param>
+    public void ApplyExcelStylePreset(ExcelStylePresetKind kind) {
+        ExcelStylePresets.Apply(ExcelStyle, kind);
+    }
+
+    /// <summary>
+    /// 驗證並儲存連線、設定檔、Redaction 規則與 Excel 樣式。匯出資料夾、輸出選項與上次選取項目以設定檔最新內容為準。
     /// </summary>
     /// <returns>儲存成功時回傳 <see langword="true"/>；驗證或寫入失敗時回傳 <see langword="false"/>，原因見 <see cref="ErrorMessage"/>。</returns>
     public async Task<bool> SaveAsync() {
@@ -132,6 +146,7 @@ internal sealed class SettingsWorkspace {
                 ExportProfiles = [.. Profiles.Select(x => x.ToExportProfile())],
                 ExportResultOptions = latestOptions.ExportResultOptions,
                 Redaction = BuildRedactionOptions(),
+                ExcelStyle = BuildExcelStyleOptions(),
                 LastSelectedConnectionName = latestOptions.LastSelectedConnectionName,
                 LastSelectedProfileName = latestOptions.LastSelectedProfileName
             };
@@ -229,6 +244,21 @@ internal sealed class SettingsWorkspace {
         )) {
             connection.ExportProfileName = name;
         }
+    }
+
+    private ExcelStyleOptions BuildExcelStyleOptions() {
+        ExcelStyleOptions style = ExcelStyle.Clone();
+        style.FontName = style.FontName?.Trim() ?? "";
+        style.HeaderBackgroundColor = ExcelStyleOptions.NormalizeColor(style.HeaderBackgroundColor);
+        style.HeaderFontColor = ExcelStyleOptions.NormalizeColor(style.HeaderFontColor);
+        style.LabelBackgroundColor = ExcelStyleOptions.NormalizeColor(style.LabelBackgroundColor);
+        style.LabelFontColor = ExcelStyleOptions.NormalizeColor(style.LabelFontColor);
+        style.ZebraBackgroundColor = ExcelStyleOptions.NormalizeColor(style.ZebraBackgroundColor);
+        style.ZebraFontColor = ExcelStyleOptions.NormalizeColor(style.ZebraFontColor);
+        style.PrimaryKeyBackgroundColor = ExcelStyleOptions.NormalizeColor(style.PrimaryKeyBackgroundColor);
+        style.PrimaryKeyFontColor = ExcelStyleOptions.NormalizeColor(style.PrimaryKeyFontColor);
+
+        return style;
     }
 
     private SchemaRedactionOptions BuildRedactionOptions() {

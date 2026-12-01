@@ -280,7 +280,7 @@ services.AddBlazorWebViewDeveloperTools();
 | `Components/Layout/MainLayout.razor` | 共用版面（`MudLayout`、AppBar 與可收合的 Drawer）；首次繪製後在背景觸發更新檢查。 |
 | `Components/Layout/NavMenu.razor` | 導覽選單；匯出期間停用設定頁。 |
 | `Components/Pages/Export.razor` | 匯出頁（`/`），包含連線、匯出設定檔、進階選項與診斷資訊。 |
-| `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」三個分頁。 |
+| `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。 |
 
 ### UI 元件庫與主題
 
@@ -381,35 +381,16 @@ CloudyWing.SpreadsheetExporter 是一個建構式 Excel 匯出函式庫，以宣
 
 ### 初始化（SpreadsheetExporterBootstrapper）
 
-`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的 `App.OnStartup` 與 CLI 的 `Program.cs` 啟動時各呼叫一次，使用 `lock` 確保執行緒安全的一次性初始化：
+`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的 `App.OnStartup` 與 CLI 的 `Program.cs` 啟動時各呼叫一次，只設定 renderer 與函式庫的全域預設樣式。全域預設樣式採用 `ExcelStyleOptions` 的預設值（「紅橘」樣式），作為儲存格未明確指定樣式時的後援：
 
 ```csharp
 SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
-
-CellStyle baseCellStyle = new(
-    HorizontalAlignment.Center,
-    VerticalAlignment.Middle,
-    hasBorder: false,
-    wrapText: true,
-    backgroundColor: Color.Empty,
-    font: new CellFont("微軟正黑體", 10, Color.Empty, FontStyles.None),
-    format: null,
-    shrinkToFit: false
-);
-
-SpreadsheetManager.DefaultCellStyles = new CellStyleConfiguration {
-    CellStyle    = baseCellStyle,
-    GridCellStyle = baseCellStyle with { HorizontalAlignment = HorizontalAlignment.Left },
-    HeaderStyle  = baseCellStyle with {
-        Font = baseCellStyle.Font with { Style = FontStyles.Bold },
-        HasBorder = true
-    },
-    FieldStyle   = baseCellStyle with {
-        HorizontalAlignment = HorizontalAlignment.Left,
-        HasBorder = true
-    }
-};
+SpreadsheetManager.DefaultCellStyles = ExcelStyleSet.Create(new ExcelStyleOptions()).ToDefaultCellStyles();
 ```
+
+每次匯出時，`SchemaExportOrchestrator` 依 `SchemaExportRequest.ExcelStyle`（來自設定檔的 `Schema.ExcelStyle`）建立一個 `ExcelStyleSet`，再把樣式明確傳給每張工作表的標題列、欄位與頂端資訊格，匯出流程不讀寫全域預設樣式。因此儲存設定後不需要重開程式，下一次匯出即套用新樣式，同一程序中同時進行的兩次匯出也各自使用自己的樣式。決策背景見 [ADR-0001](adr/0001-excel-style-per-export.md)。
+
+連結儲存格的樣式由 `ExcelStyleSet.Hyperlink` 從當次匯出的樣式派生，只覆寫字色（固定為 `#0563C1`）並加上底線，其餘沿用連結所在列或區域的樣式，不讀取全域預設樣式。
 
 `CellStyle` 是 `record struct`，使用 `with` 語法派生新樣式，不修改原始值。
 
@@ -433,42 +414,46 @@ GridTemplate headerTemplate = new();
 
 headerTemplate
     .CreateRow()
-        .CreateCell("Schema：",             cellStyle: headerLabelStyle)
-        .CreateCell(databaseObject.SchemaName, colSpan: 2)
-        .CreateCell("物件名稱：",           cellStyle: headerLabelStyle)
-        .CreateCell(databaseObject.ObjectName, colSpan: 3)
+        .CreateCell("Schema：",             cellStyle: styles.InfoLabel)
+        .CreateCell(databaseObject.SchemaName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell("物件名稱：",           cellStyle: styles.InfoLabel)
+        .CreateCell(databaseObject.ObjectName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(cell => {
+            cell.ValueGenerator = static (_, _) => "回到資料表清單";
+            cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink("資料表清單", "A1");
+        }, cellStyle: styles.InfoLink)
     .CreateRow(Constants.AutoFitRowHeight)
-        .CreateCell("類型：",               cellStyle: headerLabelStyle)
-        .CreateCell(databaseObject.ObjectType, colSpan: 2)
-        .CreateCell("資料表描述：",         cellStyle: headerLabelStyle)
-        .CreateCell(databaseObject.ObjectDescription ?? "", colSpan: 3);
+        .CreateCell("類型：",               cellStyle: styles.InfoLabel)
+        .CreateCell(databaseObject.ObjectType, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell("資料表描述：",         cellStyle: styles.InfoLabel)
+        .CreateCell(databaseObject.ObjectDescription ?? "", colSpan: 3, cellStyle: styles.InfoValue);
 
 sheet.AddTemplate(headerTemplate);
 ```
 
-`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。
+`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
+
+`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `colSpan`，不合併儲存格。
 
 ### RecordSetTemplate — 資料列表
 
 ```csharp
-CellStyle centerStyle = SpreadsheetManager.DefaultCellStyles.FieldStyle with {
-    HorizontalAlignment = HorizontalAlignment.Center
-};
+ExcelRowStyles<DatabaseColumnSchema> rows = new(styles, columns, IsPrimaryKeyColumn);
 
 RecordSetTemplate<DatabaseColumnSchema> columnsTemplate = new(columns);
 columnsTemplate.Columns
-    .Add("欄位名稱",         x => x.ColumnName)
-    .Add("欄位型別",         x => x.ColumnType)
-    .Add("預設值",           x => x.ColumnDefault)
-    .Add("是否允許 Null",    x => x.IsNullable,    fieldStyleGenerator: _ => centerStyle)
-    .Add("是否為 PK",        x => x.IsPrimaryKey,  fieldStyleGenerator: _ => centerStyle)
-    .Add("是否為 Identity",  x => x.IsIdentity,    fieldStyleGenerator: _ => centerStyle)
-    .Add("描述",             x => x.ColumnDescription);
+    .Add("欄位名稱",         x => x.ColumnName,    headerStyle: styles.Header, fieldStyleGenerator: x => rows.Left(x.Record))
+    .Add("欄位型別",         x => x.ColumnType,    headerStyle: styles.Header, fieldStyleGenerator: x => rows.Left(x.Record))
+    .Add("預設值",           x => x.ColumnDefault, headerStyle: styles.Header, fieldStyleGenerator: x => rows.Left(x.Record))
+    .Add("是否允許 Null",    x => x.IsNullable,    headerStyle: styles.Header, fieldStyleGenerator: x => rows.Center(x.Record))
+    .Add("是否為 PK",        x => x.IsPrimaryKey,  headerStyle: styles.Header, fieldStyleGenerator: x => rows.Center(x.Record))
+    .Add("是否為 Identity",  x => x.IsIdentity,    headerStyle: styles.Header, fieldStyleGenerator: x => rows.Center(x.Record))
+    .Add("描述",             x => x.ColumnDescription, headerStyle: styles.Header, fieldStyleGenerator: x => rows.Left(x.Record));
 
 sheet.AddTemplate(columnsTemplate);
 ```
 
-`fieldStyleGenerator` 接受 `Func<T, CellStyle>`，可依資料列動態決定儲存格樣式。
+`fieldStyleGenerator` 接受 `Func<FieldContext<TRecord, TField>, CellStyle>`，可依資料列動態決定儲存格樣式。`FieldContext` 提供 `Record`（目前的資料列）與 `Value`（欄位值）。範例中的 `styles` 與前一節相同，`rows` 是 `ExcelRowStyles<T>`，後者以 `Record` 判定該列是一般列、隔行或主鍵列，回傳對應的 `CellStyle`；`IsPrimaryKeyColumn` 是判斷欄位是否為主鍵的方法，主鍵旗標由各資料庫提供者以字串提供，`YES`、`TRUE` 或 `1`（不分大小寫）視為主鍵。
 
 ### 輸出 Excel 檔案
 

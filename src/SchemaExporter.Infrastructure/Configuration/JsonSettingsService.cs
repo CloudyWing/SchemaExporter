@@ -85,6 +85,7 @@ public sealed class JsonSettingsService : ISettingsService {
 
     private static void ApplyCompatibilityDefaults(SchemaOptions options, JsonNode schemaNode) {
         options.Redaction ??= new SchemaRedactionOptions();
+        options.ExcelStyle ??= new ExcelStyleOptions();
 
         if (schemaNode["ExportResultOptions"] is not JsonObject exportResultOptionsNode) {
             return;

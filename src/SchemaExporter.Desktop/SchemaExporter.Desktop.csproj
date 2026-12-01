@@ -8,6 +8,8 @@
     <UseWPF>true</UseWPF>
     <!-- 沿用舊版主程式名稱，維持 Velopack 的 main-exe 與既有安裝的升級路徑。 -->
     <AssemblyName>CloudyWing.SchemaExporter</AssemblyName>
+    <Product>資料庫結構匯出工具</Product>
+    <AssemblyTitle>資料庫結構匯出工具</AssemblyTitle>
     <RootNamespace>CloudyWing.SchemaExporter.Desktop</RootNamespace>
     <ApplicationIcon>Assets\SchemaExporter.ico</ApplicationIcon>
     <MinVerTagPrefix>v</MinVerTagPrefix>

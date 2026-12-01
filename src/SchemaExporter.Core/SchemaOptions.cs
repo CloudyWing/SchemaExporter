@@ -14,6 +14,7 @@ public class SchemaOptions {
         ExportProfiles = [];
         ExportResultOptions = new ExportResultOptions();
         Redaction = new SchemaRedactionOptions();
+        ExcelStyle = new ExcelStyleOptions();
     }
 
     /// <summary>
@@ -55,5 +56,10 @@ public class SchemaOptions {
     /// 取得或設定敏感 metadata 遮罩選項。
     /// </summary>
     public SchemaRedactionOptions Redaction { get; set; }
+
+    /// <summary>
+    /// 取得或設定匯出 Excel 活頁簿的樣式選項，所有匯出共用同一組。
+    /// </summary>
+    public ExcelStyleOptions ExcelStyle { get; set; }
 }
 

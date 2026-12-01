@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using ClosedXML.Excel;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.Exporting.CommentSql;
@@ -391,6 +393,148 @@ public sealed class CliRunnerTests {
         }
     }
 
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSettingsHaveCustomExcelStyle_AppliesItToWorkbook() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings("""
+            {
+              "HeaderBackgroundColor": "#1F4E79",
+              "FontName": "Arial",
+              "FontSize": 12,
+              "ZebraEnabled": true,
+              "ZebraBackgroundColor": "#FCE4D6",
+              "FreezeHeader": false
+            }
+            """);
+
+        (int exitCode, _, _) = await RunExportAsync(scope);
+
+        using XLWorkbook workbook = OpenWorkbook(scope.OutputDirectory);
+        IXLWorksheet columnList = workbook.Worksheet("資料表欄位清單");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success));
+            Assert.That(FillOf(columnList.Cell("A1")), Is.EqualTo("FF1F4E79"));
+            Assert.That(columnList.Cell("A1").Style.Font.FontName, Is.EqualTo("Arial"));
+            Assert.That(columnList.Cell("A1").Style.Font.FontSize, Is.EqualTo(12));
+            Assert.That(columnList.SheetView.SplitRow, Is.EqualTo(0));
+            Assert.That(FillOf(columnList.Cell("A2")), Is.EqualTo("FFFCE4D6"));
+            Assert.That(columnList.Cell("A3").Style.Fill.PatternType, Is.EqualTo(XLFillPatternValues.None));
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSettingsOmitExcelStyle_UsesDefaultStyle() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings(null);
+
+        (int exitCode, _, _) = await RunExportAsync(scope);
+
+        using XLWorkbook workbook = OpenWorkbook(scope.OutputDirectory);
+        IXLWorksheet tableList = workbook.Worksheet("資料表清單");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success));
+            Assert.That(FillOf(tableList.Cell("A1")), Is.EqualTo("FFC00000"));
+            Assert.That(tableList.SheetView.SplitRow, Is.EqualTo(1));
+            Assert.That(tableList.AutoFilter.IsEnabled, Is.True);
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSameSettingsAreExportedThroughCoreRequest_ProducesSameStyleAsCli() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings("""
+            { "HeaderBackgroundColor": "#C00000", "FontName": "Calibri", "FontSize": 11, "FreezeHeader": false }
+            """);
+        await RunExportAsync(scope);
+        string coreOutputDirectory = Path.Combine(scope.Root, "core-exports");
+        SchemaOptions options = await new JsonSettingsService().LoadAsync();
+        SchemaExportRequest request = new SchemaExportRequestResolver().Resolve(
+            options,
+            "Primary",
+            null,
+            new ExportOptionOverrides { OutputPath = coreOutputDirectory, UseTimestamp = false }
+        );
+        SchemaExportOrchestrator orchestrator = new(
+            scope.ProviderFactory,
+            Substitute.For<ILogger<SchemaExportOrchestrator>>(),
+            new SchemaSnapshotBuilder(),
+            new SchemaSnapshotDiffService(),
+            Substitute.For<IOutputFolderLauncher>()
+        );
+
+        await orchestrator.ExportAsync(request);
+
+        using XLWorkbook cliWorkbook = OpenWorkbook(scope.OutputDirectory);
+        using XLWorkbook coreWorkbook = OpenWorkbook(coreOutputDirectory);
+        IXLWorksheet cliSheet = cliWorkbook.Worksheet("資料表欄位清單");
+        IXLWorksheet coreSheet = coreWorkbook.Worksheet("資料表欄位清單");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(FillOf(coreSheet.Cell("A1")), Is.EqualTo(FillOf(cliSheet.Cell("A1"))).And.EqualTo("FFC00000"));
+            Assert.That(coreSheet.Cell("A1").Style.Font.FontName, Is.EqualTo(cliSheet.Cell("A1").Style.Font.FontName));
+            Assert.That(coreSheet.Cell("A1").Style.Font.FontSize, Is.EqualTo(cliSheet.Cell("A1").Style.Font.FontSize));
+            Assert.That(coreSheet.SheetView.SplitRow, Is.EqualTo(cliSheet.SheetView.SplitRow));
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSettingsHaveInvalidExcelColor_ReturnsWorkflowErrorAndWritesNoWorkbook() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings("""{ "HeaderBackgroundColor": "red" }""");
+
+        (int exitCode, _, string error) = await RunExportAsync(scope);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.WorkflowError));
+            Assert.That(error, Does.Contain("Schema.ExcelStyle.HeaderBackgroundColor"));
+            Assert.That(
+                Directory.Exists(scope.OutputDirectory)
+                    ? Directory.GetFiles(scope.OutputDirectory, "*.xlsx")
+                    : [],
+                Is.Empty
+            );
+        }
+    }
+
+    [Test]
+    public async Task RunAsync_WhenHelpIsRequested_DoesNotMentionStyleOptions() {
+        CliRunner sut = CreateRunner();
+
+        (int exitCode, string output, string error) = await RunAndCaptureAsync(sut, ["--help"]);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success));
+            Assert.That(output + error, Does.Not.Contain("style").IgnoreCase);
+        }
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunExportAsync(UserSettingsScope scope) {
+        CliRunner sut = CreateRunner(new JsonSettingsService(), scope.ProviderFactory);
+
+        return await RunAndCaptureAsync(sut, [
+            "export",
+            "--connection",
+            "Primary",
+            "--output",
+            scope.OutputDirectory,
+            "--no-timestamp",
+            "--no-open-output-folder"
+        ]);
+    }
+
+    private static XLWorkbook OpenWorkbook(string outputDirectory) {
+        string path = Directory.GetFiles(outputDirectory, "*.xlsx").Single();
+        // 以複本開啟，避免鎖定輸出檔而使暫存目錄無法刪除。
+        return new XLWorkbook(new MemoryStream(File.ReadAllBytes(path)));
+    }
+
+    private static string FillOf(IXLCell cell) {
+        return cell.Style.Fill.BackgroundColor.Color.ToArgb().ToString("X8");
+    }
+
     private static CliRunner CreateRunner(
         ISettingsService? settingsService = null,
         IDatabaseSchemaProviderFactory? providerFactory = null,
@@ -652,5 +796,60 @@ public sealed class CliRunnerTests {
                 }
             ]
         };
+    }
+
+    /// <summary>
+    /// 把 LOCALAPPDATA 指向暫存目錄，寫入含指定 ExcelStyle 的使用者設定檔，結束時還原環境變數並刪除暫存目錄。
+    /// </summary>
+    private sealed class UserSettingsScope : IDisposable {
+        private readonly string? originalLocalAppData;
+
+        public UserSettingsScope() {
+            Root = CreateTemporaryDirectory();
+            OutputDirectory = Path.Combine(Root, "exports");
+            originalLocalAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", Path.Combine(Root, "localappdata"));
+
+            SchemaConnection connection = new() {
+                Name = "Primary",
+                DatabaseType = DatabaseType.SqlServer,
+                ConnectionString = "Server=.;Database=Inline;"
+            };
+            ProviderFactory = Substitute.For<IDatabaseSchemaProviderFactory>();
+            SetupProviderFactory(ProviderFactory, connection, CreateSchemaExport());
+        }
+
+        public string Root { get; }
+
+        public string OutputDirectory { get; }
+
+        public IDatabaseSchemaProviderFactory ProviderFactory { get; }
+
+        public void WriteSettings(string? excelStyleJson) {
+            JsonObject schema = new() {
+                ["ExportPath"] = Root,
+                ["Connections"] = new JsonArray(new JsonObject {
+                    ["Name"] = "Primary",
+                    ["DatabaseType"] = "SqlServer",
+                    ["ConnectionString"] = "Server=.;Database=Inline;"
+                }),
+                ["ExportProfiles"] = new JsonArray(new JsonObject { ["Name"] = "Default" }),
+                ["ExportResultOptions"] = new JsonObject {
+                    ["UseTimestamp"] = false,
+                    ["OpenOutputFolder"] = false
+                }
+            };
+            if (excelStyleJson is not null) {
+                schema["ExcelStyle"] = JsonNode.Parse(excelStyleJson);
+            }
+
+            Directory.CreateDirectory(AppPaths.UserConfigDirectory);
+            File.WriteAllText(AppPaths.UserConfigFile, new JsonObject { ["Schema"] = schema }.ToJsonString());
+        }
+
+        public void Dispose() {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", originalLocalAppData);
+            DeleteDirectory(Root);
+        }
     }
 }

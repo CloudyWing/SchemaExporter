@@ -49,7 +49,8 @@ public sealed class SchemaExportRequestResolver {
             ExportPath = exportPath,
             Profile = profile,
             ResultOptions = resultOptions,
-            Redaction = schemaOptions.Redaction
+            Redaction = schemaOptions.Redaction,
+            ExcelStyle = schemaOptions.ExcelStyle
         };
     }
 

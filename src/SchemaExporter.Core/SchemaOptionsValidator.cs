@@ -24,6 +24,46 @@ public static class SchemaOptionsValidator {
         ValidateProfiles(options.ExportProfiles);
         ValidateConnectionProfileReferences(options.Connections, options.ExportProfiles);
         ValidateRedaction(options.Redaction);
+        ValidateExcelStyle(options.ExcelStyle);
+    }
+
+    /// <summary>
+    /// 驗證 Excel 樣式設定：字型名稱不可空白、字級須介於 1 到 409、顏色須為 <c>#RRGGBB</c> 或留空；隔行底色與隔行字色只在啟用隔行底色時驗證。
+    /// </summary>
+    /// <param name="excelStyle">要驗證的 Excel 樣式設定。</param>
+    /// <exception cref="ExportValidationException">任一項設定無效；一次只回報第一個錯誤。</exception>
+    public static void ValidateExcelStyle(ExcelStyleOptions excelStyle) {
+        if (excelStyle is null) {
+            throw new ExportValidationException("Schema.ExcelStyle 不可為 null。");
+        }
+
+        if (string.IsNullOrWhiteSpace(excelStyle.FontName)) {
+            throw new ExportValidationException("Schema.ExcelStyle.FontName 不可為空白。");
+        }
+
+        if (excelStyle.FontSize is < 1 or > 409) {
+            throw new ExportValidationException($"Schema.ExcelStyle.FontSize 必須介於 1 到 409：{excelStyle.FontSize}");
+        }
+
+        ValidateColor(excelStyle.HeaderBackgroundColor, nameof(ExcelStyleOptions.HeaderBackgroundColor));
+        ValidateColor(excelStyle.HeaderFontColor, nameof(ExcelStyleOptions.HeaderFontColor));
+        ValidateColor(excelStyle.LabelBackgroundColor, nameof(ExcelStyleOptions.LabelBackgroundColor));
+        ValidateColor(excelStyle.LabelFontColor, nameof(ExcelStyleOptions.LabelFontColor));
+        if (excelStyle.ZebraEnabled) {
+            ValidateColor(excelStyle.ZebraBackgroundColor, nameof(ExcelStyleOptions.ZebraBackgroundColor));
+            ValidateColor(excelStyle.ZebraFontColor, nameof(ExcelStyleOptions.ZebraFontColor));
+        }
+
+        ValidateColor(excelStyle.PrimaryKeyBackgroundColor, nameof(ExcelStyleOptions.PrimaryKeyBackgroundColor));
+        ValidateColor(excelStyle.PrimaryKeyFontColor, nameof(ExcelStyleOptions.PrimaryKeyFontColor));
+    }
+
+    private static void ValidateColor(string? value, string propertyName) {
+        if (!ExcelStyleOptions.IsValidColor(value)) {
+            throw new ExportValidationException(
+                $"Schema.ExcelStyle.{propertyName} 必須是 #RRGGBB 格式的色碼，或留空表示無色：{value}"
+            );
+        }
     }
 
     private static void ValidateTimestampFormat(ExportResultOptions resultOptions) {
