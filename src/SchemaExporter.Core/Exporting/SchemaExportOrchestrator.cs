@@ -19,6 +19,9 @@ namespace CloudyWing.SchemaExporter.Core.Exporting;
 public sealed partial class SchemaExportOrchestrator {
     private const string RedactedSecretText = "[REDACTED]";
     private const int MaxSheetNameLength = 31;
+    private const string TableListSheetName = "資料表清單";
+    private const string BackToTableListText = "回到資料表清單";
+    private const string HyperlinkTargetCell = "A1";
     private static readonly char[] InvalidSheetNameCharacters = [':', '\\', '/', '?', '*', '[', ']'];
     private static readonly Regex ConnectionStringPasswordPattern = new(
         @"(?<key>\b(?:password|pwd)\b)\s*=\s*(?<value>""(?:[^""]|"""")*""|'(?:[^']|'')*'|[^;]*)",
@@ -778,7 +781,7 @@ public sealed partial class SchemaExportOrchestrator {
                 Dictionary<DatabaseObjectKey, string> sheetNames = BuildSheetNames(filteredExport.Objects, diagnostics);
                 SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
 
-                BuildTableListSheet(document, filteredExport.Objects, styles);
+                BuildTableListSheet(document, filteredExport.Objects, sheetNames, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立資料表清單工作表...", 52);
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -861,6 +864,7 @@ public sealed partial class SchemaExportOrchestrator {
     private static void BuildTableListSheet(
         SpreadsheetDocument document,
         IReadOnlyList<DatabaseObjectSchema> databaseObjects,
+        IReadOnlyDictionary<DatabaseObjectKey, string> sheetNames,
         ExcelStyleSet styles
     ) {
         ExcelRowStyles<DatabaseObjectSchema> rows = new(styles, databaseObjects);
@@ -869,11 +873,15 @@ public sealed partial class SchemaExportOrchestrator {
             RecordHeight = Constants.AutoFitRowHeight
         };
         template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
-            .Add("名稱", x => x.ObjectName, header, x => rows.Left(x.Record))
+            .Add(
+                "名稱", x => x.ObjectName,
+                x => x.UseHyperlink(ctx => new WorkbookHyperlink(sheetNames[ctx.Record.ObjectKey], HyperlinkTargetCell)),
+                header, x => styles.Hyperlink(rows.Left(x.Record))
+            )
             .Add("類型", x => x.ObjectType, header, x => rows.Left(x.Record))
             .Add("描述", x => x.ObjectDescription, header, x => rows.Left(x.Record));
 
-        SheetDefinition sheet = document.CreateSheet("資料表清單")
+        SheetDefinition sheet = document.CreateSheet(TableListSheetName)
             .AddTemplate(template)
             .SetColumnWidth(0, 14D)
             .SetColumnWidth(1, 40D)
@@ -1074,7 +1082,11 @@ public sealed partial class SchemaExportOrchestrator {
             .CreateCell("Schema：", cellStyle: styles.InfoLabel)
             .CreateCell(databaseObject.SchemaName, 2, cellStyle: styles.InfoValue)
             .CreateCell("物件名稱：", cellStyle: styles.InfoLabel)
-            .CreateCell(databaseObject.ObjectName, 3, cellStyle: styles.InfoValue)
+            .CreateCell(databaseObject.ObjectName, 2, cellStyle: styles.InfoValue)
+            .CreateCell(cell => {
+                cell.ValueGenerator = static (_, _) => BackToTableListText;
+                cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink(TableListSheetName, HyperlinkTargetCell);
+            }, cellStyle: styles.InfoLink)
             .CreateRow(Constants.AutoFitRowHeight)
             .CreateCell("類型：", cellStyle: styles.InfoLabel)
             .CreateCell(databaseObject.ObjectType, 2, cellStyle: styles.InfoValue)
@@ -1156,7 +1168,7 @@ public sealed partial class SchemaExportOrchestrator {
     private static Dictionary<DatabaseObjectKey, string> BuildSheetNames(IEnumerable<DatabaseObjectSchema> databaseObjects, List<ExportDiagnostic> diagnostics) {
         Dictionary<DatabaseObjectKey, string> sheetNames = [];
         HashSet<string> usedSheetNames = new(StringComparer.OrdinalIgnoreCase) {
-            "資料表清單", "資料表欄位清單", "程序與函數清單", "外鍵關聯清單", "匯出診斷"
+            TableListSheetName, "資料表欄位清單", "程序與函數清單", "外鍵關聯清單", "匯出診斷"
         };
         foreach (DatabaseObjectSchema databaseObject in databaseObjects) {
             string originalName = $"{databaseObject.SchemaName}.{databaseObject.ObjectName}";

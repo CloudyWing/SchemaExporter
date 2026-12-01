@@ -390,6 +390,8 @@ SpreadsheetManager.DefaultCellStyles = ExcelStyleSet.Create(new ExcelStyleOption
 
 每次匯出時，`SchemaExportOrchestrator` 依 `SchemaExportRequest.ExcelStyle`（來自設定檔的 `Schema.ExcelStyle`）建立一個 `ExcelStyleSet`，再把樣式明確傳給每張工作表的標題列、欄位與頂端資訊格，匯出流程不讀寫全域預設樣式。因此儲存設定後不需要重開程式，下一次匯出即套用新樣式，同一程序中同時進行的兩次匯出也各自使用自己的樣式。決策背景見 [ADR-0001](adr/0001-excel-style-per-export.md)。
 
+連結儲存格的樣式由 `ExcelStyleSet.Hyperlink` 從當次匯出的樣式派生，只覆寫字色（固定為 `#0563C1`）並加上底線，其餘沿用連結所在列或區域的樣式，不讀取全域預設樣式。
+
 `CellStyle` 是 `record struct`，使用 `with` 語法派生新樣式，不修改原始值。
 
 ### 建立工作表與設定欄寬
@@ -415,7 +417,11 @@ headerTemplate
         .CreateCell("Schema：",             cellStyle: styles.InfoLabel)
         .CreateCell(databaseObject.SchemaName, colSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("物件名稱：",           cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectName, colSpan: 3, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.ObjectName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(cell => {
+            cell.ValueGenerator = static (_, _) => "回到資料表清單";
+            cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink("資料表清單", "A1");
+        }, cellStyle: styles.InfoLink)
     .CreateRow(Constants.AutoFitRowHeight)
         .CreateCell("類型：",               cellStyle: styles.InfoLabel)
         .CreateCell(databaseObject.ObjectType, colSpan: 2, cellStyle: styles.InfoValue)
@@ -425,7 +431,9 @@ headerTemplate
 sheet.AddTemplate(headerTemplate);
 ```
 
-`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`。
+`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
+
+`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `colSpan`，不合併儲存格。
 
 ### RecordSetTemplate — 資料列表
 

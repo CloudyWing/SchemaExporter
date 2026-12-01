@@ -13,6 +13,8 @@ internal sealed class ExcelStyleSet {
     /// </summary>
     public const int DetailInfoRowCount = 2;
 
+    private static readonly Color HyperlinkColor = Color.FromArgb(255, 0x05, 0x63, 0xC1);
+
     private readonly ExcelStyleOptions options;
     private readonly CellFont baseFont;
     private readonly Color headerBackground;
@@ -40,6 +42,7 @@ internal sealed class ExcelStyleSet {
         Header = CreateStyle(HorizontalAlignment.Center, options.BorderEnabled, headerBackground, headerFont);
         InfoLabel = CreateStyle(HorizontalAlignment.Right, false, labelBackground, labelFont);
         InfoValue = CreateStyle(HorizontalAlignment.Left, false, Color.Empty, baseFont);
+        InfoLink = Hyperlink(InfoValue);
     }
 
     /// <summary>
@@ -56,6 +59,11 @@ internal sealed class ExcelStyleSet {
     /// 取得資料表明細頁頂端值格的樣式。
     /// </summary>
     public CellStyle InfoValue { get; }
+
+    /// <summary>
+    /// 取得資料表明細頁頂端連結格的樣式，由 <see cref="InfoValue"/> 派生。
+    /// </summary>
+    public CellStyle InfoLink { get; }
 
     /// <summary>
     /// 取得一個值，用以指出是否啟用隔行底色。
@@ -87,6 +95,20 @@ internal sealed class ExcelStyleSet {
             ),
             ExcelRowKind.Stripe => CreateStyle(alignment, options.BorderEnabled, zebraBackground, zebraFont),
             _ => CreateStyle(alignment, options.BorderEnabled, Color.Empty, baseFont)
+        };
+    }
+
+    /// <summary>
+    /// 由指定樣式派生連結樣式，只覆寫字色（固定為 #0563C1）並加上底線，其餘沿用原樣式。
+    /// </summary>
+    /// <param name="baseStyle">連結儲存格原本所在列或區域的樣式。</param>
+    /// <returns>字色為藍色且含底線的儲存格樣式。</returns>
+    public CellStyle Hyperlink(CellStyle baseStyle) {
+        return baseStyle with {
+            Font = baseStyle.Font with {
+                Color = HyperlinkColor,
+                Style = baseStyle.Font.Style | FontStyles.Underline
+            }
         };
     }
 
