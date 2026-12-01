@@ -18,18 +18,63 @@ public static class ExcelStylePresets {
         switch (kind) {
             case ExcelStylePresetKind.RedOrange:
                 Set(
-                    target, "#C00000", "#FFFFFF", "#FCE4D6", "#C00000",
-                    true, "#FCE4D6", null, "#F4B183", "#000000", false
+                    target,
+                    headerBackground: "#C00000",
+                    headerFont: "#FFFFFF",
+                    labelBackground: "#FCE4D6",
+                    labelFont: "#C00000",
+                    zebraEnabled: true,
+                    zebraBackground: "#FCE4D6",
+                    zebraFont: null,
+                    primaryKeyBackground: "#F4B183",
+                    primaryKeyFont: "#000000",
+                    primaryKeyBold: false
                 );
                 break;
             case ExcelStylePresetKind.LightBlue:
-                Set(target, "#DDEBF7", "#000000", null, "#000000", false, null, null, null, "#000000", false);
+                Set(
+                    target,
+                    headerBackground: "#DDEBF7",
+                    headerFont: "#000000",
+                    labelBackground: null,
+                    labelFont: "#000000",
+                    zebraEnabled: false,
+                    zebraBackground: null,
+                    zebraFont: null,
+                    primaryKeyBackground: null,
+                    primaryKeyFont: "#000000",
+                    primaryKeyBold: false
+                );
                 break;
             case ExcelStylePresetKind.DarkBlue:
-                Set(target, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, null, "#000000", false);
+                Set(
+                    target,
+                    headerBackground: "#1F4E79",
+                    headerFont: "#FFFFFF",
+                    labelBackground: "#DDEBF7",
+                    labelFont: "#000000",
+                    zebraEnabled: false,
+                    zebraBackground: null,
+                    zebraFont: null,
+                    primaryKeyBackground: null,
+                    primaryKeyFont: "#000000",
+                    primaryKeyBold: false
+                );
                 break;
             case ExcelStylePresetKind.Monochrome:
-                Set(target, null, "#000000", null, "#000000", false, null, null, null, "#000000", true);
+                Set(
+                    target,
+                    headerBackground: null,
+                    headerFont: "#000000",
+                    labelBackground: null,
+                    labelFont: "#000000",
+                    zebraEnabled: false,
+                    zebraBackground: null,
+                    zebraFont: null,
+                    primaryKeyBackground: null,
+                    primaryKeyFont: "#000000",
+                    primaryKeyBold: true
+                );
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "不是已定義的內建樣式。");

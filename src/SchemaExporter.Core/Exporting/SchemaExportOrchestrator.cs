@@ -1155,10 +1155,8 @@ public sealed partial class SchemaExportOrchestrator {
     }
 
     private static bool IsPrimaryKeyColumn(DatabaseColumnSchema column) {
-        // IsPrimaryKey 由各資料庫提供者以 YES / NO 字串回傳；判定值與 SchemaSummaryMarkdownBuilder 一致。
-        return string.Equals(column.IsPrimaryKey, "YES", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(column.IsPrimaryKey, "TRUE", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(column.IsPrimaryKey, "1", StringComparison.OrdinalIgnoreCase);
+        // IsPrimaryKey 由各資料庫提供者以字串回傳，判定值與 SchemaSummaryMarkdownBuilder 共用 SchemaFlags。
+        return SchemaFlags.IsTrue(column.IsPrimaryKey);
     }
 
     private static string BuildObjectNameKey(string schemaName, string objectName) {

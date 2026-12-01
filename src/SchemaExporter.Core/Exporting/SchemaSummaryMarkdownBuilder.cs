@@ -530,9 +530,7 @@ internal static class SchemaSummaryMarkdownBuilder {
     }
 
     private static bool IsEnabled(string value) {
-        return string.Equals(value, "YES", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "TRUE", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "1", StringComparison.OrdinalIgnoreCase);
+        return SchemaFlags.IsTrue(value);
     }
 
     private static void AppendTableRow(StringBuilder markdown, params string[] values) {
