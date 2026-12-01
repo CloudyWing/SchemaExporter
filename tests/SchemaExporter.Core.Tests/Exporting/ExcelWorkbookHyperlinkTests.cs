@@ -110,14 +110,14 @@ public sealed class ExcelWorkbookHyperlinkTests {
         using XLWorkbook workbook = await ExportToWorkbookAsync(directory, CreateCustomStyle());
         IXLWorksheet list = workbook.Worksheet(TableListSheetName);
         IXLWorksheet detail = workbook.Worksheet("dbo.Users");
-        IXLCell firstRowName = list.Cell(2, 2);
-        IXLCell stripedRowName = list.Cell(3, 2);
+        IXLCell stripedRowName = list.Cell(2, 2);
+        IXLCell secondRowName = list.Cell(3, 2);
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(FillOf(firstRowName), Is.EqualTo("None"));
             Assert.That(FillOf(stripedRowName), Is.EqualTo("FCE4D6"));
-            Assert.That(FillOf(stripedRowName), Is.EqualTo(FillOf(list.Cell(3, 1))));
-            foreach (IXLCell cell in new[] { firstRowName, stripedRowName }) {
+            Assert.That(FillOf(stripedRowName), Is.EqualTo(FillOf(list.Cell(2, 1))));
+            Assert.That(FillOf(secondRowName), Is.EqualTo("None"));
+            foreach (IXLCell cell in new[] { stripedRowName, secondRowName }) {
                 Assert.That(FontColorOf(cell), Is.EqualTo(LinkColor), cell.Address.ToString());
                 Assert.That(cell.Style.Font.FontName, Is.EqualTo("Arial"), cell.Address.ToString());
                 Assert.That(cell.Style.Font.FontSize, Is.EqualTo(12), cell.Address.ToString());

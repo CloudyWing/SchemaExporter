@@ -418,8 +418,8 @@ public sealed class CliRunnerTests {
             Assert.That(columnList.Cell("A1").Style.Font.FontName, Is.EqualTo("Arial"));
             Assert.That(columnList.Cell("A1").Style.Font.FontSize, Is.EqualTo(12));
             Assert.That(columnList.SheetView.SplitRow, Is.EqualTo(0));
-            Assert.That(FillOf(columnList.Cell("A3")), Is.EqualTo("FFFCE4D6"));
-            Assert.That(columnList.Cell("A2").Style.Fill.PatternType, Is.EqualTo(XLFillPatternValues.None));
+            Assert.That(FillOf(columnList.Cell("A2")), Is.EqualTo("FFFCE4D6"));
+            Assert.That(columnList.Cell("A3").Style.Fill.PatternType, Is.EqualTo(XLFillPatternValues.None));
         }
     }
 

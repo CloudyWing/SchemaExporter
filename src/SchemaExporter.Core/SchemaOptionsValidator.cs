@@ -28,7 +28,7 @@ public static class SchemaOptionsValidator {
     }
 
     /// <summary>
-    /// 驗證 Excel 樣式設定：字型名稱不可空白、字級須介於 1 到 409、八個顏色須為 <c>#RRGGBB</c> 或留空。
+    /// 驗證 Excel 樣式設定：字型名稱不可空白、字級須介於 1 到 409、顏色須為 <c>#RRGGBB</c> 或留空；隔行底色與隔行字色只在啟用隔行底色時驗證。
     /// </summary>
     /// <param name="excelStyle">要驗證的 Excel 樣式設定。</param>
     /// <exception cref="ExportValidationException">任一項設定無效；一次只回報第一個錯誤。</exception>
@@ -49,8 +49,11 @@ public static class SchemaOptionsValidator {
         ValidateColor(excelStyle.HeaderFontColor, nameof(ExcelStyleOptions.HeaderFontColor));
         ValidateColor(excelStyle.LabelBackgroundColor, nameof(ExcelStyleOptions.LabelBackgroundColor));
         ValidateColor(excelStyle.LabelFontColor, nameof(ExcelStyleOptions.LabelFontColor));
-        ValidateColor(excelStyle.ZebraBackgroundColor, nameof(ExcelStyleOptions.ZebraBackgroundColor));
-        ValidateColor(excelStyle.ZebraFontColor, nameof(ExcelStyleOptions.ZebraFontColor));
+        if (excelStyle.ZebraEnabled) {
+            ValidateColor(excelStyle.ZebraBackgroundColor, nameof(ExcelStyleOptions.ZebraBackgroundColor));
+            ValidateColor(excelStyle.ZebraFontColor, nameof(ExcelStyleOptions.ZebraFontColor));
+        }
+
         ValidateColor(excelStyle.PrimaryKeyBackgroundColor, nameof(ExcelStyleOptions.PrimaryKeyBackgroundColor));
         ValidateColor(excelStyle.PrimaryKeyFontColor, nameof(ExcelStyleOptions.PrimaryKeyFontColor));
     }

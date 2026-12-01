@@ -32,11 +32,13 @@ internal sealed class ExcelStyleSet {
         baseFont = new CellFont(options.FontName, fontSize, Color.Empty, FontStyles.None);
         headerBackground = ParseColor(options.HeaderBackgroundColor);
         labelBackground = ParseColor(options.LabelBackgroundColor);
-        zebraBackground = ParseColor(options.ZebraBackgroundColor);
+        // 未啟用隔行時不解析隔行色碼，停用狀態下保留的無效值不會使匯出失敗。
+        zebraBackground = options.ZebraEnabled ? ParseColor(options.ZebraBackgroundColor) : Color.Empty;
         primaryKeyBackground = ParseColor(options.PrimaryKeyBackgroundColor);
         headerFont = CreateFont(options.FontName, fontSize, options.HeaderFontColor, options.HeaderBold);
         labelFont = CreateFont(options.FontName, fontSize, options.LabelFontColor, options.LabelBold);
-        zebraFont = CreateFont(options.FontName, fontSize, options.ZebraFontColor, false);
+        string? zebraFontColor = options.ZebraEnabled ? options.ZebraFontColor : null;
+        zebraFont = CreateFont(options.FontName, fontSize, zebraFontColor, false);
         primaryKeyFont = CreateFont(options.FontName, fontSize, options.PrimaryKeyFontColor, options.PrimaryKeyBold);
 
         Header = CreateStyle(HorizontalAlignment.Center, options.BorderEnabled, headerBackground, headerFont);
@@ -196,7 +198,7 @@ internal sealed class ExcelStyleSet {
         Normal,
 
         /// <summary>
-        /// 隔行（第 2、4、6 筆）資料列。
+        /// 隔行（第 1、3、5 筆）資料列。
         /// </summary>
         Stripe,
 

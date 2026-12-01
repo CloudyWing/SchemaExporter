@@ -30,7 +30,7 @@ internal sealed class ExcelRowStyles<T> where T : class {
 
         // 不用 RecordContext.RowIndex 推算奇偶：它是工作表的絕對列索引，明細頁後兩張表的起始列隨前一張表的筆數變動。
         stripedItems = new HashSet<T>(ReferenceEqualityComparer.Instance);
-        for (int index = 1; index < items.Count; index += 2) {
+        for (int index = 0; index < items.Count; index += 2) {
             stripedItems.Add(items[index]);
         }
     }

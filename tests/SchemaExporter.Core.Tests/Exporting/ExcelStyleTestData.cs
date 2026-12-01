@@ -29,7 +29,14 @@ internal static class ExcelStyleTestData {
     /// <summary>
     /// 建立含一個資料表（欄位依 ColumnOrder 為 Name、Id（PK）、CreatedAt）、兩個索引、一個外鍵與一個程序的結構描述。
     /// </summary>
-    public static DatabaseSchemaExport CreateSchemaExport(bool includeRoutinesAndRelationships = true) {
+    /// <param name="includeRoutinesAndRelationships">是否包含程序與外鍵。</param>
+    /// <param name="primaryKeyFirst">為 <see langword="true"/> 時，欄位依 ColumnOrder 改為 Id（PK）、Name、CreatedAt，使主鍵列落在隔行的第 1 筆。</param>
+    /// <param name="secondRelationship">為 <see langword="true"/> 時，另加第二個外鍵，供驗證外鍵表第 2 筆不是隔行。</param>
+    public static DatabaseSchemaExport CreateSchemaExport(
+        bool includeRoutinesAndRelationships = true,
+        bool primaryKeyFirst = false,
+        bool secondRelationship = false
+    ) {
         return new DatabaseSchemaExport {
             Objects = [
                 new DatabaseObjectSchema {
@@ -39,11 +46,17 @@ internal static class ExcelStyleTestData {
                     ObjectDescription = "Users table"
                 }
             ],
-            Columns = [
-                CreateColumn("Name", "nvarchar(50)", "NO", "NO", 1),
-                CreateColumn("Id", "int", "NO", "YES", 2),
-                CreateColumn("CreatedAt", "datetime2", "NO", "NO", 3)
-            ],
+            Columns = primaryKeyFirst
+                ? [
+                    CreateColumn("Id", "int", "NO", "YES", 1),
+                    CreateColumn("Name", "nvarchar(50)", "NO", "NO", 2),
+                    CreateColumn("CreatedAt", "datetime2", "NO", "NO", 3)
+                ]
+                : [
+                    CreateColumn("Name", "nvarchar(50)", "NO", "NO", 1),
+                    CreateColumn("Id", "int", "NO", "YES", 2),
+                    CreateColumn("CreatedAt", "datetime2", "NO", "NO", 3)
+                ],
             Indexes = [
                 CreateIndex("IX_Users_Name", "NO", "Name"),
                 CreateIndex("PK_Users", "YES", "Id")
@@ -61,18 +74,7 @@ internal static class ExcelStyleTestData {
                 ]
                 : [],
             Relationships = includeRoutinesAndRelationships
-                ? [
-                    new DatabaseForeignKeySchema {
-                        ForeignKeyName = "FK_Users_Customers",
-                        SourceSchemaName = "dbo",
-                        SourceTableName = "Users",
-                        SourceColumnName = "Id",
-                        ReferencedSchemaName = "dbo",
-                        ReferencedTableName = "Customers",
-                        ReferencedColumnName = "Id",
-                        ColumnOrder = 1
-                    }
-                ]
+                ? CreateRelationships(secondRelationship)
                 : []
         };
     }
@@ -220,6 +222,28 @@ internal static class ExcelStyleTestData {
 
         Color value = color.Color;
         return $"{value.R:X2}{value.G:X2}{value.B:X2}";
+    }
+
+    private static List<DatabaseForeignKeySchema> CreateRelationships(bool includeSecond) {
+        List<DatabaseForeignKeySchema> relationships = [CreateRelationship("FK_Users_Customers", "Customers")];
+        if (includeSecond) {
+            relationships.Add(CreateRelationship("FK_Users_Orders", "Orders"));
+        }
+
+        return relationships;
+    }
+
+    private static DatabaseForeignKeySchema CreateRelationship(string name, string referencedTable) {
+        return new DatabaseForeignKeySchema {
+            ForeignKeyName = name,
+            SourceSchemaName = "dbo",
+            SourceTableName = "Users",
+            SourceColumnName = "Id",
+            ReferencedSchemaName = "dbo",
+            ReferencedTableName = referencedTable,
+            ReferencedColumnName = "Id",
+            ColumnOrder = 1
+        };
     }
 
     private static DatabaseColumnSchema CreateColumn(

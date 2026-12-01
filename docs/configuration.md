@@ -210,7 +210,7 @@ Redaction 只處理描述、預設值、routine 簽章與 routine 定義等 meta
 
 設定檔沒有 `ExcelStyle` 區段，或區段缺少部分欄位時，缺少的欄位使用下表的預設值（「紅橘」樣式），不需要手動遷移。顏色欄位寫 `null` 或空字串表示無色，不會回到預設色。
 
-顏色使用 `#RRGGBB` 格式，英文字母不分大小寫。底色無色表示不填色，字色無色表示沿用活頁簿的預設字色（黑色）。字型名稱、字級或顏色不合規則時，Desktop 設定頁拒絕儲存，CLI 匯出會失敗並指出出錯的欄位，不會以預設樣式繼續匯出。
+顏色使用 `#RRGGBB` 格式，英文字母不分大小寫。底色無色表示不填色，字色無色表示沿用活頁簿的預設字色（黑色）。字型名稱、字級或顏色不合規則時，Desktop 設定頁拒絕儲存，CLI 匯出會失敗並指出出錯的欄位，不會以預設樣式繼續匯出。`ZebraEnabled` 為 `false` 時，`ZebraBackgroundColor` 與 `ZebraFontColor` 不檢查也不套用。
 
 | 欄位 | 型別 | 預設值 | 說明 |
 | --- | --- | --- | --- |
@@ -226,7 +226,7 @@ Redaction 只處理描述、預設值、routine 簽章與 routine 定義等 meta
 | `LabelFontColor` | string | `"#C00000"` | 標籤格的字色。 |
 | `LabelBold` | bool | `true` | 標籤格是否為粗體。 |
 | `ZebraEnabled` | bool | `true` | 是否啟用隔行底色。 |
-| `ZebraBackgroundColor` | string | `"#FCE4D6"` | 隔行（第 2、4、6 筆資料列）的底色。 |
+| `ZebraBackgroundColor` | string | `"#FCE4D6"` | 隔行（每張表的第 1、3、5 筆資料列）的底色。 |
 | `ZebraFontColor` | string | `null` | 隔行的字色。 |
 | `PrimaryKeyBackgroundColor` | string | `"#F4B183"` | 資料表明細頁欄位表中，主鍵欄位所在列的底色。 |
 | `PrimaryKeyFontColor` | string | `"#000000"` | 主鍵欄位所在列的字色。 |

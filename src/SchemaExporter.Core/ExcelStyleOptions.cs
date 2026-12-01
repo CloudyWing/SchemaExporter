@@ -68,7 +68,7 @@ public sealed class ExcelStyleOptions {
     public bool ZebraEnabled { get; set; } = true;
 
     /// <summary>
-    /// 取得或設定隔行（第 2、4、6 筆資料列）的底色。
+    /// 取得或設定隔行（第 1、3、5 筆資料列）的底色。
     /// </summary>
     public string? ZebraBackgroundColor { get; set; } = "#FCE4D6";
 

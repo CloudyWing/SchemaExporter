@@ -138,8 +138,8 @@ public sealed class ExcelWorkbookStyleTests {
                 Assert.That(FontColorOf(detail.Cell(address)), Is.EqualTo("C00000"), address);
             }
 
-            AssertRowFill(columnList, 2, 9, "None");
-            AssertRowFill(columnList, 3, 9, "FCE4D6");
+            AssertRowFill(columnList, 2, 9, "FCE4D6");
+            AssertRowFill(columnList, 3, 9, "None");
             AssertRowFill(detail, columnHeaderRow + 2, DetailColumnTableWidth, "F4B183");
         }
     }
@@ -172,37 +172,116 @@ public sealed class ExcelWorkbookStyleTests {
     }
 
     [Test]
-    public async Task ExportAsync_WhenZebraEnabled_ColorsEverySecondDataRowOfEachTable() {
+    public async Task ExportAsync_WhenZebraEnabled_ColorsFirstAndThirdDataRowsButNotSecondOfEachTable() {
         using TempDirectoryScope directory = new();
-        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, CreateCustomStyle());
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreateCustomStyle(), CreateSchemaExport(secondRelationship: true)
+        );
         IXLWorksheet columnList = workbook.Worksheet(ColumnListSheetName);
+        IXLWorksheet relationshipList = workbook.Worksheet(RelationshipListSheetName);
         IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        int columnHeaderRow = FindRow(detail, "欄位名稱");
         int indexHeaderRow = FindRow(detail, "索引名稱");
+        int relationshipHeaderRow = FindRow(detail, "外鍵名稱");
 
         using (Assert.EnterMultipleScope()) {
-            AssertRowFill(columnList, 2, 9, "None");
-            AssertRowFill(columnList, 3, 9, "FCE4D6");
-            AssertRowFill(columnList, 4, 9, "None");
-            AssertRowFill(detail, indexHeaderRow + 1, DetailIndexTableWidth, "None");
-            AssertRowFill(detail, indexHeaderRow + 2, DetailIndexTableWidth, "FCE4D6");
+            AssertRowFill(columnList, 2, 9, "FCE4D6");
+            AssertRowFill(columnList, 3, 9, "None");
+            AssertRowFill(columnList, 4, 9, "FCE4D6");
+            AssertRowFill(relationshipList, 2, 8, "FCE4D6");
+            AssertRowFill(relationshipList, 3, 8, "None");
+            AssertRowFill(detail, columnHeaderRow + 1, DetailColumnTableWidth, "FCE4D6");
+            AssertRowFill(detail, columnHeaderRow + 3, DetailColumnTableWidth, "FCE4D6");
+            AssertRowFill(detail, indexHeaderRow + 1, DetailIndexTableWidth, "FCE4D6");
+            AssertRowFill(detail, indexHeaderRow + 2, DetailIndexTableWidth, "None");
+            AssertRowFill(detail, relationshipHeaderRow + 1, DetailRelationshipTableWidth, "FCE4D6");
+            AssertRowFill(detail, relationshipHeaderRow + 2, DetailRelationshipTableWidth, "None");
         }
     }
 
     [Test]
     public async Task ExportAsync_WhenPrimaryKeyRowIsAlsoStripe_PrimaryKeyColorWinsOverZebra() {
         using TempDirectoryScope directory = new();
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreateCustomStyle(), CreateSchemaExport(primaryKeyFirst: true)
+        );
+        IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        int columnHeaderRow = FindRow(detail, "欄位名稱");
+
+        // 欄位表依序為 Id（PK，同時是第 1 筆隔行）、Name、CreatedAt（第 3 筆隔行）。
+        using (Assert.EnterMultipleScope()) {
+            AssertRowFill(detail, columnHeaderRow + 1, DetailColumnTableWidth, "F4B183");
+            AssertRowFill(detail, columnHeaderRow + 2, DetailColumnTableWidth, "None");
+            AssertRowFill(detail, columnHeaderRow + 3, DetailColumnTableWidth, "FCE4D6");
+            foreach (IXLCell cell in RowCells(detail, columnHeaderRow + 1, DetailColumnTableWidth)) {
+                Assert.That(cell.Style.Font.Bold, Is.True, cell.Address.ToString());
+                Assert.That(FontColorOf(cell), Is.EqualTo("333333"), cell.Address.ToString());
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenPrimaryKeyRowIsNotStripe_UsesPrimaryKeyColorWithoutZebra() {
+        using TempDirectoryScope directory = new();
         using XLWorkbook workbook = await ExportToWorkbookAsync(directory, CreateCustomStyle());
         IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
         int columnHeaderRow = FindRow(detail, "欄位名稱");
 
-        // 欄位表依序為 Name、Id（PK，同時是第 2 筆隔行）、CreatedAt。
+        // 欄位表依序為 Name（第 1 筆隔行）、Id（PK，第 2 筆非隔行）、CreatedAt（第 3 筆隔行）。
         using (Assert.EnterMultipleScope()) {
-            AssertRowFill(detail, columnHeaderRow + 1, DetailColumnTableWidth, "None");
+            AssertRowFill(detail, columnHeaderRow + 1, DetailColumnTableWidth, "FCE4D6");
             AssertRowFill(detail, columnHeaderRow + 2, DetailColumnTableWidth, "F4B183");
-            AssertRowFill(detail, columnHeaderRow + 3, DetailColumnTableWidth, "None");
+            AssertRowFill(detail, columnHeaderRow + 3, DetailColumnTableWidth, "FCE4D6");
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenCustomStyle_StripeRowsUseZebraFontColor() {
+        using TempDirectoryScope directory = new();
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, CreateCustomStyle());
+        IXLWorksheet columnList = workbook.Worksheet(ColumnListSheetName);
+
+        using (Assert.EnterMultipleScope()) {
+            foreach (IXLCell cell in RowCells(columnList, 2, 9)) {
+                Assert.That(FontColorOf(cell), Is.EqualTo("444444"), cell.Address.ToString());
+            }
+
+            foreach (IXLCell cell in RowCells(columnList, 3, 9)) {
+                Assert.That(FontColorOf(cell), Is.Not.EqualTo("444444"), cell.Address.ToString());
+            }
+        }
+    }
+
+    // 三個開關各自取不同值，任一區域誤讀其他區域的開關時斷言會失敗。
+    [TestCase(false, false, false)]
+    [TestCase(false, true, true)]
+    [TestCase(true, false, true)]
+    [TestCase(true, true, false)]
+    public async Task ExportAsync_WhenBoldSwitchesDiffer_EachAreaFollowsItsOwnSwitch(
+        bool headerBold,
+        bool labelBold,
+        bool primaryKeyBold
+    ) {
+        using TempDirectoryScope directory = new();
+        ExcelStyleOptions style = CreateCustomStyle();
+        style.HeaderBold = headerBold;
+        style.LabelBold = labelBold;
+        style.PrimaryKeyBold = primaryKeyBold;
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, style);
+        IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        int columnHeaderRow = FindRow(detail, "欄位名稱");
+
+        using (Assert.EnterMultipleScope()) {
+            foreach (IXLCell cell in GetAllHeaderCells(workbook)) {
+                Assert.That(cell.Style.Font.Bold, Is.EqualTo(headerBold), $"{cell.Worksheet.Name}!{cell.Address}");
+            }
+
+            foreach (string address in new[] { "A1", "D1", "A2", "D2" }) {
+                Assert.That(detail.Cell(address).Style.Font.Bold, Is.EqualTo(labelBold), address);
+            }
+
             foreach (IXLCell cell in RowCells(detail, columnHeaderRow + 2, DetailColumnTableWidth)) {
-                Assert.That(cell.Style.Font.Bold, Is.True, cell.Address.ToString());
-                Assert.That(FontColorOf(cell), Is.EqualTo("000000"), cell.Address.ToString());
+                Assert.That(cell.Style.Font.Bold, Is.EqualTo(primaryKeyBold), cell.Address.ToString());
             }
         }
     }
@@ -210,12 +289,14 @@ public sealed class ExcelWorkbookStyleTests {
     [Test]
     public async Task ExportAsync_WhenCustomStyle_PrimaryKeyColorOnlyAppliesToDetailColumnTable() {
         using TempDirectoryScope directory = new();
-        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, CreateCustomStyle());
+        using XLWorkbook workbook = await ExportToWorkbookAsync(
+            directory, CreateCustomStyle(), CreateSchemaExport(primaryKeyFirst: true)
+        );
         IXLWorksheet columnList = workbook.Worksheet(ColumnListSheetName);
 
-        // 資料表欄位清單的 Id 列是第 2 筆資料列，只有隔行色，沒有主鍵色。
-        foreach (IXLCell cell in RowCells(columnList, 3, 9)) {
-            Assert.That(FillOf(cell), Is.Not.EqualTo("F4B183"), cell.Address.ToString());
+        // 資料表欄位清單的 Id 列是第 1 筆資料列，只有隔行色，沒有主鍵色。
+        foreach (IXLCell cell in RowCells(columnList, 2, 9)) {
+            Assert.That(FillOf(cell), Is.EqualTo("FCE4D6"), cell.Address.ToString());
         }
     }
 
@@ -264,6 +345,39 @@ public sealed class ExcelWorkbookStyleTests {
 
         foreach (IXLCell cell in GetColumnListDataCells(workbook)) {
             Assert.That(FillOf(cell), Is.EqualTo("None"), $"{cell.Worksheet.Name}!{cell.Address}");
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenZebraIsDisabledAndZebraColorsAreInvalid_ExportsWithoutFill() {
+        using TempDirectoryScope directory = new();
+        ExcelStyleOptions style = new() {
+            ZebraEnabled = false,
+            ZebraBackgroundColor = "red",
+            ZebraFontColor = "blue"
+        };
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, style);
+
+        foreach (IXLCell cell in GetColumnListDataCells(workbook)) {
+            Assert.That(FillOf(cell), Is.EqualTo("None"), $"{cell.Worksheet.Name}!{cell.Address}");
+        }
+    }
+
+    [TestCase(nameof(ExcelStyleOptions.ZebraBackgroundColor))]
+    [TestCase(nameof(ExcelStyleOptions.ZebraFontColor))]
+    public void ExportAsync_WhenZebraIsEnabledAndZebraColorIsInvalid_ThrowsBeforeWritingFile(string propertyName) {
+        using TempDirectoryScope directory = new();
+        SchemaExportOrchestrator sut = CreateOrchestrator(CreateProviderFactory(CreateSchemaExport()));
+        ExcelStyleOptions style = new() { ZebraEnabled = true };
+        typeof(ExcelStyleOptions).GetProperty(propertyName)!.SetValue(style, "red");
+
+        ExportValidationException? exception = Assert.ThrowsAsync<ExportValidationException>(
+            async () => await ExportAsync(sut, directory.Path, style)
+        );
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exception?.Message, Does.Contain($"Schema.ExcelStyle.{propertyName}"));
+            Assert.That(Directory.GetFiles(directory.Path, "*.xlsx", SearchOption.AllDirectories), Is.Empty);
         }
     }
 
@@ -389,16 +503,23 @@ public sealed class ExcelWorkbookStyleTests {
             LabelFontColor = "#C00000",
             ZebraEnabled = true,
             ZebraBackgroundColor = "#FCE4D6",
+            ZebraFontColor = "#444444",
             PrimaryKeyBackgroundColor = "#F4B183",
-            PrimaryKeyFontColor = "#000000",
+            PrimaryKeyFontColor = "#333333",
             PrimaryKeyBold = true
         };
     }
 
-    private static async Task<XLWorkbook> ExportToWorkbookAsync(TempDirectoryScope directory, ExcelStyleOptions style) {
-        SchemaExportOrchestrator sut = CreateOrchestrator(
-            CreateProviderFactory(CreateSchemaExport())
-        );
+    private static Task<XLWorkbook> ExportToWorkbookAsync(TempDirectoryScope directory, ExcelStyleOptions style) {
+        return ExportToWorkbookAsync(directory, style, CreateSchemaExport());
+    }
+
+    private static async Task<XLWorkbook> ExportToWorkbookAsync(
+        TempDirectoryScope directory,
+        ExcelStyleOptions style,
+        DatabaseSchemaExport schemaExport
+    ) {
+        SchemaExportOrchestrator sut = CreateOrchestrator(CreateProviderFactory(schemaExport));
 
         string path = await ExportAsync(sut, directory.Path, style);
 

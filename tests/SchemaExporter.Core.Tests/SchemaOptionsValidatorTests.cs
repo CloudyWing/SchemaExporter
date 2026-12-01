@@ -121,6 +121,29 @@ public sealed class SchemaOptionsValidatorTests {
     }
 
     [Test]
+    public void Validate_WhenZebraIsDisabledAndZebraColorsAreInvalid_DoesNotThrow() {
+        SchemaOptions options = CreateValidOptions();
+        options.ExcelStyle.ZebraEnabled = false;
+        options.ExcelStyle.ZebraBackgroundColor = "red";
+        options.ExcelStyle.ZebraFontColor = "#GGGGGG";
+
+        Assert.DoesNotThrow(() => SchemaOptionsValidator.Validate(options));
+    }
+
+    [Test]
+    public void Validate_WhenZebraIsDisabledAndOtherColorIsInvalid_StillThrows() {
+        SchemaOptions options = CreateValidOptions();
+        options.ExcelStyle.ZebraEnabled = false;
+        options.ExcelStyle.PrimaryKeyBackgroundColor = "red";
+
+        ExportValidationException? exception = Assert.Throws<ExportValidationException>(
+            () => SchemaOptionsValidator.Validate(options)
+        );
+
+        Assert.That(exception?.Message, Does.Contain("Schema.ExcelStyle.PrimaryKeyBackgroundColor"));
+    }
+
+    [Test]
     public void Validate_WhenFontNameIsWhitespace_ThrowsValidationException() {
         SchemaOptions options = CreateValidOptions();
         options.ExcelStyle.FontName = "  ";

@@ -220,6 +220,29 @@ public sealed class SettingsPageTests {
     }
 
     [Test]
+    public void ExcelStyleTab_WhenZebraIsNotEnabled_DoesNotShowErrorForInvalidZebraColors() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        const string ErrorText = "請輸入 #RRGGBB 色碼，或留空。";
+
+        FindControl(cut, "隔行底色").Input("red");
+        FindControl(cut, "隔行字色").Input("blue");
+        bool hasErrorWhileEnabled = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+        FindControl(cut, "啟用隔行底色").Change(false);
+        bool hasErrorWhileDisabled = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+        string backgroundWhileDisabled = FindControl(cut, "隔行底色").GetAttribute("value") ?? string.Empty;
+        FindControl(cut, "啟用隔行底色").Change(true);
+        bool hasErrorAfterReEnabled = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(hasErrorWhileEnabled, Is.True);
+            Assert.That(hasErrorWhileDisabled, Is.False);
+            Assert.That(backgroundWhileDisabled, Is.EqualTo("red"));
+            Assert.That(hasErrorAfterReEnabled, Is.True);
+        }
+    }
+
+    [Test]
     public void ExcelStyleTab_WhenSaveFailsValidation_ShowsMessageInAlertAndStaysOnPage() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
         const string Message = "Schema.ExcelStyle.HeaderBackgroundColor 必須是 #RRGGBB 格式的色碼，或留空表示無色：red";
