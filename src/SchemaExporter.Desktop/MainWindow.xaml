@@ -1,7 +1,7 @@
 <Window x:Class="CloudyWing.SchemaExporter.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Schema Exporter"
+        Title="資料庫結構匯出工具"
         Icon="pack://application:,,,/Assets/SchemaExporter.ico"
         Width="1100"
         Height="760"

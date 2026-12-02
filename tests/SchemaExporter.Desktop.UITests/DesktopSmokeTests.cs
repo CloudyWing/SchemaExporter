@@ -62,7 +62,7 @@ public sealed class DesktopSmokeTests {
         Session.Launch();
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(Session.MainWindow.Title, Is.EqualTo("Schema Exporter"));
+            Assert.That(Session.MainWindow.Title, Is.EqualTo("資料庫結構匯出工具"));
             Assert.That(Session.WaitForElement("匯出 Schema"), Is.Not.Null);
             Assert.That(Session.WaitForEnabledButton("開始匯出"), Is.Not.Null);
         }
