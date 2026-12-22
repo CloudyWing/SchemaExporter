@@ -247,13 +247,8 @@ public sealed class SettingsPageTests {
     }
 
     [Test]
-    public void ExcelStyleTab_WhenFontNameIsCleared_ShowsErrorAndSaveIsRejectedByValidator() {
+    public void ExcelStyleTab_WhenFontNameIsCleared_ShowsErrorAndDoesNotSave() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
-        // 驗證在 ISettingsService 的實作內執行，替身改為呼叫相同的驗證器，才能檢查儲存是否被拒絕。
-        host.SettingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(callInfo => {
-            SchemaOptionsValidator.ValidateExcelStyle(callInfo.Arg<SchemaOptions>().ExcelStyle);
-            return Task.CompletedTask;
-        });
         IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
         NavigationManager navigation = cut.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("settings");
@@ -264,13 +259,36 @@ public sealed class SettingsPageTests {
         FindControl(cut, "字型名稱").Blur();
         bool hasErrorAfterClear = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
         FindButton(cut, "儲存").Click();
-        cut.WaitForState(() => cut.Markup.Contains("FontName 不可為空白", StringComparison.Ordinal));
+        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(initialHasError, Is.False);
             Assert.That(hasErrorAfterClear, Is.True);
-            Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain("FontName 不可為空白"));
+            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo(ErrorText));
             Assert.That(navigation.Uri, Does.EndWith("/settings"));
+            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+        }
+    }
+
+    [TestCase("標題列底色")]
+    [TestCase("標題列字色")]
+    [TestCase("標籤格底色")]
+    [TestCase("標籤格字色")]
+    [TestCase("隔行底色")]
+    [TestCase("隔行字色")]
+    [TestCase("主鍵列底色")]
+    [TestCase("主鍵列字色")]
+    public void ExcelStyleTab_WhenColorIsInvalidAndSaveIsClicked_ShowsFieldLabelAndDoesNotSave(string label) {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindControl(cut, label).Input("red");
+        FindButton(cut, "儲存").Click();
+        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo($"「{label}」請輸入 #RRGGBB 色碼，或留空。"));
+            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
         }
     }
 
