@@ -157,9 +157,6 @@ public sealed class SettingsWorkspaceTests {
     public async Task SaveAsync_WhenExcelStyleValidationFails_ReturnsFalseAndKeepsEditedStyle() {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(CreateOptions()));
-        settingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(
-            Task.FromException(new ExportValidationException("Schema.ExcelStyle.HeaderBackgroundColor 必須是 #RRGGBB 格式的色碼，或留空表示無色：red"))
-        );
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
         sut.ExcelStyle.HeaderBackgroundColor = "red";
@@ -168,7 +165,7 @@ public sealed class SettingsWorkspaceTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(result, Is.False);
-            Assert.That(sut.ErrorMessage, Does.Contain("Schema.ExcelStyle.HeaderBackgroundColor"));
+            Assert.That(sut.ErrorMessage, Is.EqualTo("「標題列底色」請輸入 #RRGGBB 色碼，或留空。"));
             Assert.That(sut.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("red"));
         }
     }

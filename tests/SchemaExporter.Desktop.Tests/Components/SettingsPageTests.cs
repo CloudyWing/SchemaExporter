@@ -140,7 +140,7 @@ public sealed class SettingsPageTests {
 
             Assert.That(
                 cut.FindAll(".option-grid[role=group]").Select(x => x.GetAttribute("aria-label")),
-                Is.EqualTo(new[] { "標題列", "標籤格", "隔行底色", "主鍵列", "字型", "工作表" })
+                Is.EqualTo(new[] { "字型", "標題列", "標籤格", "隔行底色", "主鍵列", "工作表" })
             );
         }
     }
@@ -166,7 +166,128 @@ public sealed class SettingsPageTests {
             Assert.That(FindControl(cut, "主鍵列底色").GetAttribute("value"), Is.EqualTo("#F4B183"));
             Assert.That(FindControl(cut, "啟用隔行底色").HasAttribute("checked"), Is.True);
             Assert.That(FindControl(cut, "字型名稱").GetAttribute("value"), Is.EqualTo("微軟正黑體"));
-            Assert.That(FindControl(cut, "字級").GetAttribute("value"), Is.EqualTo("10"));
+            Assert.That(FindControl(cut, "字級").GetAttribute("value"), Is.EqualTo("11"));
+            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenActivated_PlacesFontSectionFirstAndSheetSectionLast() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        string[] headings = cut.FindAll(".mud-tabs-panels h6").Select(x => x.TextContent.Trim()).ToArray();
+        IElement[] groups = cut.FindAll(".option-grid[role=group]").ToArray();
+        IElement fontGroup = groups.Single(x => x.GetAttribute("aria-label") == "字型");
+        IElement firstColorGroup = groups.Single(x => x.GetAttribute("aria-label") == "標題列");
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(headings, Is.EqualTo(new[] { "字型", "內建樣式", "上色區域", "工作表" }));
+            Assert.That(Array.IndexOf(groups, fontGroup), Is.LessThan(Array.IndexOf(groups, firstColorGroup)));
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenFontNameIsOpened_ListsFourFontsInOrder() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<MudPopoverProvider> popover = host.Context.Render<MudPopoverProvider>();
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        OpenFontNameList(cut, popover);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(
+                popover.FindAll(".mud-list-item").Select(x => x.TextContent.Trim()),
+                Is.EqualTo(new[] { "微軟正黑體", "新細明體", "Calibri", "Arial" })
+            );
+            Assert.That(popover.Markup, Does.Not.Contain("No items"));
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenFontIsPickedFromList_SavesPickedFontName() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<MudPopoverProvider> popover = host.Context.Render<MudPopoverProvider>();
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        OpenFontNameList(cut, popover);
+
+        popover.FindAll(".mud-list-item")
+            .Single(x => x.TextContent.Trim() == "Arial")
+            .TriggerEvent("onclick", new MouseEventArgs());
+        FindButton(cut, "儲存").Click();
+
+        host.SettingsService.Received(1).SaveAsync(Arg.Is<SchemaOptions>(x => x.ExcelStyle.FontName == "Arial"));
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenListedFontIsTyped_ListsTypedFontFirst() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<MudPopoverProvider> popover = host.Context.Render<MudPopoverProvider>();
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        FindControl(cut, "字型名稱").Input("Arial");
+
+        OpenFontNameList(cut, popover);
+
+        // 按 Enter 時會選取清單第一項，已輸入的字型排在第一項才不會被換掉。
+        Assert.That(
+            popover.FindAll(".mud-list-item").Select(x => x.TextContent.Trim()),
+            Is.EqualTo(new[] { "Arial", "微軟正黑體", "新細明體", "Calibri" })
+        );
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenFontNameOutsideListIsTyped_SavesTypedFontName() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindControl(cut, "字型名稱").Input("標楷體");
+        FindButton(cut, "儲存").Click();
+
+        host.SettingsService.Received(1).SaveAsync(Arg.Is<SchemaOptions>(x => x.ExcelStyle.FontName == "標楷體"));
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenFontNameIsCleared_ShowsErrorAndDoesNotSave() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+        NavigationManager navigation = cut.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("settings");
+        const string ErrorText = "請輸入字型名稱。";
+        bool initialHasError = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+
+        FindControl(cut, "字型名稱").Input("");
+        FindControl(cut, "字型名稱").Blur();
+        bool hasErrorAfterClear = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
+        FindButton(cut, "儲存").Click();
+        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(initialHasError, Is.False);
+            Assert.That(hasErrorAfterClear, Is.True);
+            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo(ErrorText));
+            Assert.That(navigation.Uri, Does.EndWith("/settings"));
+            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+        }
+    }
+
+    [TestCase("標題列底色")]
+    [TestCase("標題列字色")]
+    [TestCase("標籤格底色")]
+    [TestCase("標籤格字色")]
+    [TestCase("隔行底色")]
+    [TestCase("隔行字色")]
+    [TestCase("主鍵列底色")]
+    [TestCase("主鍵列字色")]
+    public void ExcelStyleTab_WhenColorIsInvalidAndSaveIsClicked_ShowsFieldLabelAndDoesNotSave(string label) {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindControl(cut, label).Input("red");
+        FindButton(cut, "儲存").Click();
+        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo($"「{label}」請輸入 #RRGGBB 色碼，或留空。"));
             host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
         }
     }
@@ -281,6 +402,11 @@ public sealed class SettingsPageTests {
         cut.WaitForState(() => cut.Markup.Contains("標題列底色", StringComparison.Ordinal));
 
         return cut;
+    }
+
+    private static void OpenFontNameList(IRenderedComponent<Settings> cut, IRenderedComponent<MudPopoverProvider> popover) {
+        FindControl(cut, "字型名稱").Focus();
+        popover.WaitForState(() => popover.FindAll(".mud-list-item").Count > 0);
     }
 
     private static IElement FindButton(IRenderedComponent<Settings> cut, string text) {

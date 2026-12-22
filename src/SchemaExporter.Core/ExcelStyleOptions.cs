@@ -15,7 +15,7 @@ public sealed class ExcelStyleOptions {
     /// <summary>
     /// 取得或設定全部儲存格的字級，有效範圍為 1 至 409。
     /// </summary>
-    public int FontSize { get; set; } = 10;
+    public int FontSize { get; set; } = 11;
 
     /// <summary>
     /// 取得或設定一個值，用以指出表格標題列與資料列是否加上框線；資料表明細頁頂端的物件資訊格不受影響。

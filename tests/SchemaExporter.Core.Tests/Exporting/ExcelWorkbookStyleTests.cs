@@ -66,7 +66,7 @@ public sealed class ExcelWorkbookStyleTests {
             foreach (IXLCell cell in AllUsedCells(worksheet)) {
                 using (Assert.EnterMultipleScope()) {
                     Assert.That(cell.Style.Font.FontName, Is.EqualTo("微軟正黑體"), $"{worksheet.Name}!{cell.Address}");
-                    Assert.That(cell.Style.Font.FontSize, Is.EqualTo(10), $"{worksheet.Name}!{cell.Address}");
+                    Assert.That(cell.Style.Font.FontSize, Is.EqualTo(11), $"{worksheet.Name}!{cell.Address}");
                 }
             }
         }

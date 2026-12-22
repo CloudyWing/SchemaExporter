@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## v0.7.0 (2026-12-22)
+
+### Changes
+
+- Excel 預設字級由 10 改為 11。設定檔已指定 `FontSize` 時沿用原值。
+- 設定頁「Excel 樣式」分頁的「字型」區塊移到最上方。字型名稱可從微軟正黑體、新細明體、Calibri、Arial 選擇，也可輸入其他字型名稱。
+- Desktop 的視窗標題與頂端標題改為「資料庫結構匯出工具」。
+
+### Bug Fixes
+
+- 修正 Excel 樣式的字型名稱空白或色碼格式不符時，設定頁的錯誤訊息顯示設定鍵名，無法看出要修改哪個欄位的問題。命令列工具仍以設定鍵名回報。
+
+### Dependencies
+
+- Microsoft.Extensions.Validation 升級至 10.0.16，修補 CVE-2026-136568。
+
 ## v0.6.0 (2026-12-02)
 
 ### New Features

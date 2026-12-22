@@ -165,8 +165,50 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         using (Assert.EnterMultipleScope()) {
             Assert.That(result.ExcelStyle, Is.Not.Null);
             Assert.That(result.ExcelStyle.HeaderBackgroundColor, Is.EqualTo("#C00000"));
-            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(10));
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(11));
         }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenUserConfigIsCreatedFromInstallTemplateWithoutExcelStyle_UsesDefaultFontSize() {
+        using AppSettingsTestScope scope = new();
+        await File.WriteAllTextAsync(scope.InstallConfigPath, CreateLegacyAppSettingsJson());
+        AppPaths.EnsureUserConfigExists();
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(File.Exists(scope.UserConfigPath), Is.True);
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(11));
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleOmitsFontSize_UsesDefaultFontSize() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateAppSettingsJson("""{ "FontName": "Arial" }"""));
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result.ExcelStyle.FontName, Is.EqualTo("Arial"));
+            Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(11));
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_WhenExcelStyleHasFontSizeTen_KeepsStoredFontSize() {
+        using AppSettingsTestScope scope = new();
+        Directory.CreateDirectory(scope.UserConfigDirectory);
+        await File.WriteAllTextAsync(scope.UserConfigPath, CreateAppSettingsJson("""{ "FontSize": 10 }"""));
+        JsonSettingsService sut = new();
+
+        SchemaOptions result = await sut.LoadAsync();
+
+        Assert.That(result.ExcelStyle.FontSize, Is.EqualTo(10));
     }
 
     [Test]

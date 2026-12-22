@@ -137,6 +137,14 @@ internal sealed class SettingsWorkspace {
             return false;
         }
 
+        // 共用驗證器的訊息以設定鍵名指出欄位，供命令列使用者對照設定檔；設定頁改用欄位的提示文字。
+        ExcelStyleOptions excelStyle = BuildExcelStyleOptions();
+        string? excelStyleError = FindExcelStyleError(excelStyle);
+        if (excelStyleError is not null) {
+            ErrorMessage = excelStyleError;
+            return false;
+        }
+
         try {
             // 重新讀取最新設定再合併，避免覆蓋匯出頁在本頁載入後儲存的預設值。
             SchemaOptions latestOptions = await settingsService.ReadAsync();
@@ -146,7 +154,7 @@ internal sealed class SettingsWorkspace {
                 ExportProfiles = [.. Profiles.Select(x => x.ToExportProfile())],
                 ExportResultOptions = latestOptions.ExportResultOptions,
                 Redaction = BuildRedactionOptions(),
-                ExcelStyle = BuildExcelStyleOptions(),
+                ExcelStyle = excelStyle,
                 LastSelectedConnectionName = latestOptions.LastSelectedConnectionName,
                 LastSelectedProfileName = latestOptions.LastSelectedProfileName
             };
@@ -244,6 +252,29 @@ internal sealed class SettingsWorkspace {
         )) {
             connection.ExportProfileName = name;
         }
+    }
+
+    private static string? FindExcelStyleError(ExcelStyleOptions style) {
+        if (string.IsNullOrWhiteSpace(style.FontName)) {
+            return "請輸入字型名稱。";
+        }
+
+        List<(string Label, string? Color)> colors = [
+            ("標題列底色", style.HeaderBackgroundColor),
+            ("標題列字色", style.HeaderFontColor),
+            ("標籤格底色", style.LabelBackgroundColor),
+            ("標籤格字色", style.LabelFontColor)
+        ];
+        if (style.ZebraEnabled) {
+            colors.Add(("隔行底色", style.ZebraBackgroundColor));
+            colors.Add(("隔行字色", style.ZebraFontColor));
+        }
+
+        colors.Add(("主鍵列底色", style.PrimaryKeyBackgroundColor));
+        colors.Add(("主鍵列字色", style.PrimaryKeyFontColor));
+
+        string? invalidLabel = colors.FirstOrDefault(x => !ExcelStyleOptions.IsValidColor(x.Color)).Label;
+        return invalidLabel is null ? null : $"「{invalidLabel}」請輸入 #RRGGBB 色碼，或留空。";
     }
 
     private ExcelStyleOptions BuildExcelStyleOptions() {
