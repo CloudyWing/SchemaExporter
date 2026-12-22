@@ -8,7 +8,7 @@ public sealed class ExcelStyleOptionsTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(sut.FontName, Is.EqualTo("微軟正黑體"));
-            Assert.That(sut.FontSize, Is.EqualTo(10));
+            Assert.That(sut.FontSize, Is.EqualTo(11));
             Assert.That(sut.BorderEnabled, Is.True);
             Assert.That(sut.FreezeHeader, Is.True);
             Assert.That(sut.AutoFilter, Is.True);
