@@ -143,6 +143,12 @@
 
                 <MudTabPanel Text="Excel 樣式" Icon="@Icons.Material.Filled.Palette">
                     <MudStack Spacing="3">
+                        <MudText Typo="Typo.h6">字型</MudText>
+                        <div class="option-grid" role="group" aria-label="字型">
+                            <MudAutocomplete T="string" Label="字型名稱" @bind-Value="Workspace.ExcelStyle.FontName" SearchFunc="SearchFontNamesAsync" CoerceValue="true" ResetValueOnEmptyText="true" Error="@string.IsNullOrWhiteSpace(Workspace.ExcelStyle.FontName)" ErrorText="請輸入字型名稱。" />
+                            <MudNumericField T="int" Label="字級" @bind-Value="Workspace.ExcelStyle.FontSize" Min="1" Max="409" />
+                        </div>
+
                         <MudText Typo="Typo.h6">內建樣式</MudText>
                         <MudText Typo="Typo.body2" Class="mud-text-secondary">套用後會覆蓋下方的色彩與粗體設定，按「儲存」後才會生效。</MudText>
                         <MudStack Row="true" Spacing="1">
@@ -174,12 +180,6 @@
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBold" Color="Color.Primary" Label="主鍵列粗體" />
                         </div>
 
-                        <MudText Typo="Typo.h6">字型</MudText>
-                        <div class="option-grid" role="group" aria-label="字型">
-                            <MudTextField T="string" Label="字型名稱" @bind-Value="Workspace.ExcelStyle.FontName" Immediate="true" Error="@string.IsNullOrWhiteSpace(Workspace.ExcelStyle.FontName)" ErrorText="請輸入字型名稱。" />
-                            <MudNumericField T="int" Label="字級" @bind-Value="Workspace.ExcelStyle.FontSize" Min="1" Max="409" />
-                        </div>
-
                         <MudText Typo="Typo.h6">工作表</MudText>
                         <div class="option-grid" role="group" aria-label="工作表">
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.BorderEnabled" Color="Color.Primary">
@@ -209,6 +209,8 @@
 </MudStack>
 
 @code {
+    private static readonly string[] FontNameSuggestions = ["微軟正黑體", "新細明體", "Calibri", "Arial"];
+
     private int activeTabIndex;
     private bool isLoading = true;
     private bool isSaving;
@@ -236,6 +238,25 @@
     private void SelectConnection(EditableConnection? connection) {
         Workspace.SelectedConnection = connection;
         showConnectionString = false;
+    }
+
+    private static Task<IEnumerable<string>> SearchFontNamesAsync(string? text, CancellationToken cancellationToken) {
+        if (string.IsNullOrWhiteSpace(text)) {
+            return Task.FromResult<IEnumerable<string>>(FontNameSuggestions);
+        }
+
+        string keyword = text.Trim();
+        string? matched = FontNameSuggestions.FirstOrDefault(x => string.Equals(x, keyword, StringComparison.OrdinalIgnoreCase));
+        if (matched is not null) {
+            // 按 Enter 會選取清單第一項，已輸入的字型排在第一項，其餘候選維持原順序，仍可切換到其他字型。
+            return Task.FromResult<IEnumerable<string>>(
+                [matched, .. FontNameSuggestions.Where(x => x != matched)]
+            );
+        }
+
+        return Task.FromResult<IEnumerable<string>>(
+            [.. FontNameSuggestions.Where(x => x.Contains(keyword, StringComparison.OrdinalIgnoreCase))]
+        );
     }
 
     private async Task SaveAsync() {
