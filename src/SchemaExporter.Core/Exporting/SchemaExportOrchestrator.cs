@@ -818,7 +818,8 @@ public sealed partial class SchemaExportOrchestrator {
                 );
                 cancellationToken.ThrowIfCancellationRequested();
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在寫入 Excel 檔案...", 88);
-                document.ExportFile(filePath, SpreadsheetFileMode.Create);
+                byte[] content = document.Export();
+                AtomicFileWriter.Write(filePath, x => File.WriteAllBytes(x, content), cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
         } catch (OperationCanceledException) {
             throw;

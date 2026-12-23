@@ -295,7 +295,9 @@ sheet.AddTemplate(columnsTemplate);
 SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
 document.SetDefaultFont(styles.BaseFont);
 // ... 加入工作表與 Template ...
-document.ExportFile(filePath, SpreadsheetFileMode.Create);
+byte[] content = document.Export();
+// 寫入同資料夾的暫存檔後取代目標檔。
+AtomicFileWriter.Write(filePath, x => File.WriteAllBytes(x, content), cancellationToken);
 ```
 
 `SetDefaultFont` 只作用於該份文件，使 `styles.xml` 的預設字型等於使用者設定。
@@ -631,7 +633,7 @@ CLI 只有在明確指定 `--open-output-folder` 時才開啟輸出資料夾，�
 | `1` | 引數解析失敗（已印出使用說明）；啟動失敗（例如設定檔損毀）也沿用此代碼 |
 | `2` | 匯出或 diff 流程錯誤（`ExportWorkflowException`） |
 | `3` | 未預期例外 |
-| `4` | 使用者以 Ctrl+C 取消；已寫出的檔案可能不完整 |
+| `4` | 使用者以 Ctrl+C 取消；本次輸出可能只完成一部分 |
 | `5` | `diff --fail-on-changes` 偵測到 schema 差異；差異報告仍會輸出 |
 
 ### 單一檔案發布
