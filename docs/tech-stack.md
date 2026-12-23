@@ -234,7 +234,7 @@ SheetDefinition sheet = document.CreateSheet("TableName");
 sheet.SetColumnWidth(0, 40D)  // 欄位名稱
      .SetColumnWidth(1, 15D)  // 欄位型別
      .SetColumnWidth(2, 15D)  // 預設值
-     .SetColumnWidth(3, 10D); // 是否允許 Null
+     .SetColumnWidth(3, 15D); // 是否允許 Null
 ```
 
 `SetColumnWidth` 回傳 `this`，支援鏈式串接。
@@ -247,27 +247,27 @@ GridTemplate headerTemplate = new();
 headerTemplate
     .CreateRow(CalculateInfoRowHeight(styles, firstRowCells))
         .CreateCell("Schema：",             cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.SchemaName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.SchemaName, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("物件名稱：",           cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.ObjectName, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell(cell => {
             cell.ValueGenerator = static (_, _) => "回到資料表清單";
             cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink("資料表清單", "A1");
         }, cellStyle: styles.InfoLink)
     .CreateRow(CalculateInfoRowHeight(styles, secondRowCells))
         .CreateCell("類型：",               cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectType, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.ObjectType, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("資料表描述：",         cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectDescription ?? "", colSpan: 3, cellStyle: styles.InfoValue);
+        .CreateCell(databaseObject.ObjectDescription ?? "", columnSpan: 3, cellStyle: styles.InfoValue);
 
 sheet.AddTemplate(headerTemplate);
 ```
 
 只有這兩列含合併儲存格，Excel 不會自動調整其列高，因此由 `ExcelRowHeightCalculator` 依字元類別估算。其他列不寫列高，由 Excel 開啟檔案時依字型、欄寬與自動換行決定；也不呼叫 `SetDefaultRowHeight`，否則 Excel 會停止自動調整。
 
-`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
+`CreateRow()` 與 `CreateCell()` 均回傳同一個 `GridTemplate`，可連續串接。`columnSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
 
-`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `colSpan`，不合併儲存格。
+`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `columnSpan`，不合併儲存格。
 
 ### RecordSetTemplate — 資料列表
 
@@ -308,7 +308,7 @@ AtomicFileWriter.Write(filePath, x => File.WriteAllBytes(x, content), cancellati
 
 ### 概念
 
-MinVer 是一個 .NET Source Generator 工具，從 Git 標籤自動推算組件版號，完全不需要手動維護版本號碼。每次建置時讀取最近的 Git 標籤並填入 `AssemblyVersion`、`AssemblyFileVersion`、`AssemblyInformationalVersion`。
+MinVer 是透過 MSBuild 運作的版本控制套件，從 Git 標籤自動推算組件版號，不需要手動維護版本號碼。每次建置時讀取最近的 Git 標籤並填入 `AssemblyVersion`、`AssemblyFileVersion`、`AssemblyInformationalVersion`。
 
 ### 設定
 
@@ -372,7 +372,7 @@ private static partial void LogExportCompleted(ILogger logger, string connection
 
 ### 本專案用法
 
-`SchemaExportOrchestrator` 定義 4 個日誌方法涵蓋整個匯出生命週期：
+`SchemaExportOrchestrator` 定義的日誌方法涵蓋整個匯出生命週期。以下範例以 `...` 省略部分訊息欄位與參數：
 
 ```csharp
 // 匯出開始
@@ -383,8 +383,7 @@ private static partial void LogExportStarted(
 
 // 匯出完成（含各階段耗時）
 [LoggerMessage(EventId = 2001, Level = LogLevel.Information,
-    Message = "Schema export completed for {connectionName} in {elapsedMilliseconds} ms. " +
-              "Objects={objectCount}, Warnings={warningCount}, Output={outputFilePath}.")]
+    Message = "Schema export completed for {connectionName} in {elapsedMilliseconds} ms. Objects={objectCount}, ...")]
 private static partial void LogExportCompleted(
     ILogger logger, string connectionName, double elapsedMilliseconds,
     int objectCount, /* ... */ string outputFilePath);
@@ -397,7 +396,7 @@ private static partial void LogExportCancelled(
 
 // 匯出失敗
 [LoggerMessage(EventId = 2003, Level = LogLevel.Error,
-    Message = "Schema export failed for {connectionName} during {stage} after {elapsedMilliseconds} ms.")]
+    Message = "Schema export failed for {connectionName} during {stage} after {elapsedMilliseconds} ms. Profile={profileName}, ...")]
 private static partial void LogExportFailed(
     ILogger logger, Exception exception, string connectionName,
     ExportStage stage, double elapsedMilliseconds, /* ... */);
@@ -407,9 +406,9 @@ Desktop 的 `LegacyDataMigrationService` 以 EventId 4000 至 4001 記錄舊版�
 
 ### 使用規則
 
-- 方法必須是 `static partial void`（或回傳 `bool`）。
+- 方法必須是 `partial` 且回傳 `void`，本專案使用 `static partial void`。
 - 類別必須是 `partial class`。
-- `Exception` 參數（若有）必須放在 `ILogger` 之後的第一個位置。
+- `Exception` 參數（若有）依本專案慣例放在 `ILogger` 之後。
 - `EventId` 建議按模組分段管理（本專案：2000-2999 為匯出流程，4000-4999 為 Desktop）。
 
 ---
@@ -440,7 +439,7 @@ IReadOnlyList<DatabaseColumnSchema> columns = (await connection.QueryAsync<Datab
 
 ### Schema 對應規則
 
-Dapper 預設以**大小寫不敏感的名稱**對應欄位與屬性，所以 SQL 查詢回傳的 `SCHEMA_NAME` 可對應至 C# 的 `SchemaName` 屬性。
+Dapper 預設以**大小寫不敏感的名稱**對應欄位與屬性，例如 Oracle 回傳的 `SCHEMANAME` 可對應至 C# 的 `SchemaName` 屬性。底線不會自動忽略，因此 SQL 以 `AS SchemaName` 這類別名指定欄位名稱。
 
 ---
 

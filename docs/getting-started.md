@@ -21,7 +21,7 @@ dotnet build .\SchemaExporter.slnx -v minimal
 1. `Schema.ExportPath`：Excel 輸出的目標資料夾路徑。
 2. `Schema.Connections`：至少一筆資料庫連線設定。
 
-詳細設定說明參閱 [configuration.md](configuration.md)。
+安裝版第一次啟動時會建立使用者設定檔 `%LocalAppData%\SchemaExporter\appsettings.json`，可直接在 Desktop 設定頁編輯。詳細設定說明參閱 [configuration.md](configuration.md)。
 
 ## 使用 Desktop 版
 

@@ -26,7 +26,7 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 
 下拉選單，列出 `Schema.Connections` 中的連線，顯示名稱與資料庫類型，不顯示連線字串。
 
-切換連線時，匯出設定檔會改為該連線 `ExportProfileName` 指定的設定檔；設定檔不存在時改用第一筆，並在狀態區顯示警告。「管理設定」會切換到設定頁。
+切換連線時，匯出設定檔會改為該連線 `ExportProfileName` 指定的設定檔；設定檔不存在時改用第一筆，並在狀態區顯示警告。連線在設定頁的「連線」分頁新增與修改。
 
 ### 匯出設定檔
 
