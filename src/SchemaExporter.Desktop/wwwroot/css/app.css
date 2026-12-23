@@ -1,80 +1,6 @@
-/* 版面與基礎樣式沿用 CloudyWing 桌面工具（AiAccountManager）的 MudBlazor 慣例。 */
-html,
-body,
-#app {
-    width: 100%;
-    min-width: 320px;
-    min-height: 100%;
-    margin: 0;
-}
-
+/* 版面骨架與導覽樣式由 DesktopKit 的 desktopkit.css 提供，這裡只放本工具的樣式。 */
 body {
     font-family: Roboto, Helvetica, Arial, "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
-}
-
-.app-layout {
-    min-height: 100vh;
-}
-
-.app-title {
-    margin-inline-start: 0.5rem;
-}
-
-.main-content {
-    min-height: 100vh;
-}
-
-.page-container {
-    padding-block: 1.5rem;
-}
-
-.page-stack {
-    width: 100%;
-}
-
-.page-heading {
-    display: grid;
-    gap: 0.25rem;
-}
-
-.content-card {
-    display: grid;
-    gap: 1rem;
-    padding: 1.25rem;
-}
-
-.navigation-menu {
-    padding: 0.5rem;
-}
-
-.app-theme-light,
-.app-theme-dark {
-    --se-nav-icon: #64748b;
-}
-
-.app-theme-dark {
-    --se-nav-icon: #94a3b8;
-}
-
-.navigation-menu {
-    --mud-palette-drawer-icon: var(--se-nav-icon);
-}
-
-.mud-button-root,
-.mud-icon-button,
-.mud-nav-link {
-    min-height: 44px;
-}
-
-.mud-button-root {
-    min-width: 44px;
-}
-
-.update-status {
-    max-width: 40ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 /* 欄位旁的操作按鈕與輸入框底線對齊。 */
@@ -189,31 +115,6 @@ body {
     min-height: 12rem;
     max-height: 26rem;
     overflow: auto;
-}
-
-#blazor-error-ui {
-    display: none;
-    position: fixed;
-    inset-inline: 0;
-    inset-block-end: 0;
-    z-index: 2000;
-    padding: 0.75rem 1rem;
-    color: #fff;
-    background: var(--mud-palette-error, #b42318);
-}
-
-#blazor-error-ui .reload {
-    margin-inline-start: 0.5rem;
-    color: inherit;
-}
-
-#blazor-error-ui .dismiss {
-    float: right;
-    border: 0;
-    color: inherit;
-    background: transparent;
-    font-size: 1rem;
-    cursor: pointer;
 }
 
 @media (max-width: 760px) {

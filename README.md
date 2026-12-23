@@ -2,12 +2,12 @@
 
 之前撰寫了好幾個版本的工具，用於從資料庫結構中生成 Schema，但因為認為可能用不到而沒有保留，結果後來又需要使用，所以現在重新撰寫了一個版本來做備份。
 
-目前這個版本整理成共用 Core、Blazor Hybrid 桌面程式和獨立的 CLI 執行檔。平常手動匯出可以用桌面版，要做排程、自動化、AI Agent 呼叫或 snapshot / diff 時就用 CLI。使用者設定會存放在 `%LocalAppData%\SchemaExporter\appsettings.json`，避免更新時覆蓋連線與匯出設定。
+目前這個版本整理成共用 Core、以 [DesktopKit](https://github.com/CloudyWing/DesktopKit) 為基底的 Blazor Hybrid 桌面程式和獨立的 CLI 執行檔。平常手動匯出可以用桌面版，要做排程、自動化、AI Agent 呼叫或 snapshot / diff 時就用 CLI。使用者設定會存放在 `%LocalAppData%\SchemaExporter\appsettings.json`，避免更新時覆蓋連線與匯出設定。
 
 ## 專案組成
 
 - `src\SchemaExporter.Core`：核心函式庫，包含 provider、匯出流程、snapshot / diff、comment SQL、redaction 與診斷邏輯
-- `src\SchemaExporter.Infrastructure`：Desktop 與 CLI 共用的使用者設定存取、出廠設定範本與開啟資料夾服務
+- `src\SchemaExporter.Infrastructure`：Desktop 與 CLI 共用的使用者設定存取、舊版資料轉換、出廠設定範本與開啟資料夾服務
 - `src\SchemaExporter.Desktop`：桌面程式 `CloudyWing.SchemaExporter.exe`，WPF Host 加 BlazorWebView（WebView2）與 Razor Components
 - `src\SchemaExporter.Cli`：命令列程式 `CloudyWing.SchemaExporter.Cli.exe`，不依賴 WPF 與 WebView2
 - `tests\SchemaExporter.Core.Tests`：Core 的 NUnit 測試
@@ -15,7 +15,7 @@
 - `tests\SchemaExporter.Infrastructure.Tests`：設定讀寫與相容性測試
 - `tests\SchemaExporter.Cli.Tests`：CLI 參數、命令與子處理程序層級的 EXE 測試
 - `tests\SchemaExporter.Desktop.Tests`：Desktop 狀態類別的測試，以及以 bUnit 驗證 Razor 元件繪製與互動的測試
-- `tests\SchemaExporter.Desktop.UITests`：以 FlaUI 操作實際 Desktop 視窗、WebView2 內容、WebView 內提示與原生檔案選擇對話框的冒煙測試
+- `tests\SchemaExporter.Desktop.UITests`：以 FlaUI 操作實際 Desktop 視窗的冒煙測試，以及啟動前的資料隔離檢查
 - `tests\SchemaExporter.ProviderFixtures`：Provider integration tests 使用的 schema fixture scripts
 
 ## 主要功能
@@ -108,7 +108,7 @@ dotnet build .\SchemaExporter.slnx -c Release
 dotnet test .\tests\SchemaExporter.Desktop.UITests\SchemaExporter.Desktop.UITests.csproj -c Release --no-build --filter "TestCategory=DesktopUi"
 ```
 
-測試會以暫時的 `LOCALAPPDATA` 啟動 `CloudyWing.SchemaExporter.exe`，不影響使用者設定；失敗時會附上螢幕截圖。要測試其他位置的執行檔時，以 `SCHEMAEXPORTER_DESKTOP_EXE` 環境變數指定路徑。
+測試只啟動本機建置的 `CloudyWing.SchemaExporter.exe`，並使用暫存的資料目錄，不影響使用者設定；失敗時記錄受測視窗的內容與記錄檔。
 
 若要驗證 provider 對實體資料庫的查詢行為，請執行 [Provider Fixture 資料庫](docs/provider-fixtures.md) 說明的 integration test 指令。Integration tests 會透過 Testcontainers 啟動資料庫 fixture。
 

@@ -1,9 +1,9 @@
 using ClosedXML.Excel;
+using CloudyWing.DesktopKit.Core;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.Exporting.Snapshots;
 using CloudyWing.SchemaExporter.Core.SchemaProviders;
-using CloudyWing.SchemaExporter.Desktop.Services;
 using CloudyWing.SchemaExporter.Desktop.State;
 using CloudyWing.SchemaExporter.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
@@ -124,7 +124,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task ExportAsync_AfterSettingsReload_UsesLatestExcelStyleWithoutRestart() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         SchemaOptions firstOptions = CreateSchemaOptions(
             directory.Path, null, null, new ExportResultOptions { UseTimestamp = false, OverwriteStrategy = OverwriteStrategy.Overwrite },
@@ -257,7 +257,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task OpenOutputFolder_WhenLauncherFails_NotifiesError() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.LoadAsync().Returns(Task.FromResult(CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions())));
         IOutputFolderLauncher launcher = Substitute.For<IOutputFolderLauncher>();
@@ -273,7 +273,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task OpenLastResultFolder_WhenLauncherFails_NotifiesError() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.LoadAsync().Returns(Task.FromResult(CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions(), connections: [connection])));
@@ -367,7 +367,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task ExportAsync_WhenExportSucceeds_ExposesResultAndRequestedOverrides() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         SchemaOptions loadedOptions = CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions(), connections: [connection]);
         ISettingsService settingsService = Substitute.For<ISettingsService>();
@@ -395,7 +395,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task ExportAsync_WhenConnectionFails_ShowsRedactedErrorDialogAfterExportEnds() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = new() {
             Name = "Primary",
             ConnectionString = "Server=db;Database=App;Password=Secret123;"
@@ -436,7 +436,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task ExportAsync_WhenOutputFileAlreadyExistsAndOverwriteFails_ShowsOutputErrorDialog() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.LoadAsync().Returns(Task.FromResult(CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions(), connections: [connection])));
@@ -459,7 +459,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task ExportAsync_WhenUnexpectedExceptionOccurs_ShowsUnexpectedErrorDialog() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = new() {
             Name = "Primary",
             ConnectionString = "Server=db;Database=App;Password=Secret123;"
@@ -527,7 +527,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task CancelExport_WhileProviderIsLoading_EndsWithCanceledStatus() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         SchemaOptions loadedOptions = CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions(), connections: [connection]);
         ISettingsService settingsService = Substitute.For<ISettingsService>();
@@ -574,7 +574,7 @@ public sealed class ExportWorkspaceTests {
 
     [Test]
     public async Task CancelExport_AfterExportCompleted_DoesNothing() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         SchemaConnection connection = CreateConnection("Primary", null);
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.LoadAsync().Returns(Task.FromResult(CreateSchemaOptions(directory.Path, null, null, new ExportResultOptions(), connections: [connection])));
@@ -611,11 +611,166 @@ public sealed class ExportWorkspaceTests {
         return workbook.Worksheet("資料表清單").Cell("A1").Style.Fill.BackgroundColor.Color.ToArgb().ToString("X8");
     }
 
+    [Test]
+    public async Task BrowseOutputPathAsync_WhenFolderIsPicked_UpdatesOutputPath() {
+        IFileDialogService fileDialogService = Substitute.For<IFileDialogService>();
+        FolderPickerOptions? received = null;
+        fileDialogService.PickFolderAsync(Arg.Do<FolderPickerOptions>(x => received = x), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<string?>(@"C:\Picked"));
+        ExportWorkspace sut = CreateWorkspace(Substitute.For<ISettingsService>(), fileDialogService: fileDialogService);
+        sut.OutputPath = @"C:\Current";
+
+        await sut.BrowseOutputPathAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.OutputPath, Is.EqualTo(@"C:\Picked"));
+            Assert.That(received?.InitialDirectory, Is.EqualTo(@"C:\Current"));
+        }
+    }
+
+    [TestCase(@"C:\Snapshots\old.snapshot.json", @"C:\Snapshots")]
+    [TestCase(null, @"C:\Current")]
+    public async Task BrowseDiffSourceSnapshotAsync_Always_PassesSnapshotFilterAndContainingFolderAsync(
+        string? currentSnapshot,
+        string expectedDirectory
+    ) {
+        IFileDialogService fileDialogService = Substitute.For<IFileDialogService>();
+        FilePickerOptions? received = null;
+        fileDialogService.PickFileAsync(Arg.Do<FilePickerOptions>(x => received = x), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<string?>(null));
+        ExportWorkspace sut = CreateWorkspace(Substitute.For<ISettingsService>(), fileDialogService: fileDialogService);
+        sut.OutputPath = @"C:\Current";
+        sut.DiffSourceSnapshotPath = currentSnapshot;
+
+        await sut.BrowseDiffSourceSnapshotAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.DiffSourceSnapshotPath, Is.EqualTo(currentSnapshot));
+            Assert.That(received?.InitialDirectory, Is.EqualTo(expectedDirectory));
+            Assert.That(
+                received?.Filters.Select(x => $"{x.Description}|{string.Join(';', x.Extensions)}"),
+                Is.EqualTo(new[] { "Schema Snapshot (*.snapshot.json)|.snapshot.json", "All Files (*.*)|" })
+            );
+        }
+    }
+
+    [TestCase("success")]
+    [TestCase("failure")]
+    [TestCase("cancel")]
+    public async Task ExportAsync_WhenExportEnds_ReleasesExportLeaseAsync(string outcome) {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        int activeDuringExport = 0;
+        ExportWorkspace? sut = null;
+        IDatabaseSchemaProviderFactory providerFactory = CreateLeaseProviderFactory(async token => {
+            activeDuringExport = coordinator.ActiveOperationCount;
+            if (outcome == "failure") {
+                throw new TimeoutException("timeout");
+            }
+
+            if (outcome == "cancel") {
+                sut!.CancelExport();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+        });
+        sut = await CreateInitializedWorkspaceAsync(directory.Path, providerFactory, coordinator);
+
+        await sut.ExportAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(activeDuringExport, Is.EqualTo(1));
+            Assert.That(coordinator.ActiveOperationCount, Is.Zero);
+            Assert.That(sut.IsExporting, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenLeaseIsCanceled_CancelsExportAsync() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        IDatabaseSchemaProviderFactory providerFactory = CreateLeaseProviderFactory(async token => {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+        });
+        ExportWorkspace sut = await CreateInitializedWorkspaceAsync(directory.Path, providerFactory, coordinator);
+
+        Task export = sut.ExportAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        coordinator.StopAccepting();
+        await export.WaitAsync(TimeSpan.FromSeconds(10));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(sut.StatusMessage, Is.EqualTo("匯出已取消，輸出資料夾中可能留有未完成的檔案。"));
+            Assert.That(coordinator.ActiveOperationCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenCoordinatorStoppedAccepting_ShowsCanceledWithoutStartingAsync() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        bool isStarted = false;
+        IDatabaseSchemaProviderFactory providerFactory = CreateLeaseProviderFactory(_ => {
+            isStarted = true;
+            return Task.CompletedTask;
+        });
+        ExportWorkspace sut = await CreateInitializedWorkspaceAsync(directory.Path, providerFactory, coordinator);
+        coordinator.StopAccepting();
+
+        await sut.ExportAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(isStarted, Is.False);
+            Assert.That(sut.StatusMessage, Is.EqualTo("匯出已取消，輸出資料夾中可能留有未完成的檔案。"));
+            Assert.That(sut.IsExporting, Is.False);
+        }
+    }
+
+    private static async Task<ExportWorkspace> CreateInitializedWorkspaceAsync(
+        string exportPath,
+        IDatabaseSchemaProviderFactory providerFactory,
+        IBusyCoordinator busyCoordinator
+    ) {
+        SchemaOptions options = CreateSchemaOptions(
+            exportPath,
+            null,
+            null,
+            new ExportResultOptions(),
+            connections: [CreateConnection("Primary", null)]
+        );
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.LoadAsync().Returns(Task.FromResult(options));
+        ExportWorkspace workspace = CreateWorkspace(settingsService, providerFactory, busyCoordinator: busyCoordinator);
+        await workspace.ReloadSettingsAsync();
+
+        return workspace;
+    }
+
+    private static IDatabaseSchemaProviderFactory CreateLeaseProviderFactory(Func<CancellationToken, Task> onLoad) {
+        IDatabaseSchemaProviderFactory providerFactory = Substitute.For<IDatabaseSchemaProviderFactory>();
+        providerFactory.LoadObjectsAsync(Arg.Any<DatabaseType>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(async callInfo => {
+                await onLoad(callInfo.Arg<CancellationToken>());
+                return (IReadOnlyList<DatabaseObjectSchema>)[];
+            });
+        providerFactory.LoadDetailsAsync(
+            Arg.Any<DatabaseType>(),
+            Arg.Any<string>(),
+            Arg.Any<IReadOnlyList<DatabaseObjectSchema>>(),
+            Arg.Any<CancellationToken>()
+        ).Returns(Task.FromResult(new DatabaseSchemaDetails { Columns = [], Indexes = [], Routines = [], Diagnostics = [] }));
+
+        return providerFactory;
+    }
+
     private static ExportWorkspace CreateWorkspace(
         ISettingsService settingsService,
         IDatabaseSchemaProviderFactory? providerFactory = null,
         IPromptService? promptService = null,
-        IOutputFolderLauncher? launcher = null
+        IOutputFolderLauncher? launcher = null,
+        IFileDialogService? fileDialogService = null,
+        IBusyCoordinator? busyCoordinator = null
     ) {
         IOutputFolderLauncher resolvedLauncher = launcher ?? Substitute.For<IOutputFolderLauncher>();
         SchemaExportOrchestrator exportOrchestrator = new(
@@ -630,8 +785,9 @@ public sealed class ExportWorkspaceTests {
             exportOrchestrator,
             new SchemaExportRequestResolver(),
             promptService ?? Substitute.For<IPromptService>(),
-            Substitute.For<IFileDialogService>(),
-            resolvedLauncher
+            fileDialogService ?? Substitute.For<IFileDialogService>(),
+            resolvedLauncher,
+            busyCoordinator ?? new BusyCoordinator()
         );
     }
 

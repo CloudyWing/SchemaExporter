@@ -144,9 +144,15 @@ Desktop 的兩個儲存入口各自只寫入負責的欄位，儲存前會重新
 | 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`、`LastSelectedConnectionName`、`LastSelectedProfileName` |
 | 設定頁「儲存」 | `Connections`、`ExportProfiles`、`Redaction`、`ExcelStyle` |
 
+Desktop 儲存時只改寫 `Schema` 與 `SettingsVersion` 兩個根節點，其他根節點原樣保留。`SettingsVersion` 記錄設定格式版本（目前為 `1`），缺少時視為 `0`，不需手動加入。覆寫前的內容保存在同一資料夾的 `appsettings.backup.json`。儲存期間設定檔被其他程式修改時，會重新讀取後再寫入，連續衝突時顯示錯誤。
+
 ### 向下相容
 
-既有設定檔若仍包含 `GenerateAiContext`，讀取時會自動轉為 `GenerateSchemaSummary`；下次儲存後會輸出新欄位名稱。
+程式會沿用舊版資料，啟動時不會改寫原檔：
+
+- 設定檔只有 `GenerateAiContext`、沒有 `GenerateSchemaSummary` 時，沿用舊值；下次 Desktop 儲存後寫入新欄位名稱。
+- 沒有 `SettingsVersion` 的設定檔照常讀取，下次 Desktop 儲存時寫入。
+- Desktop 啟動時若沒有 `theme.json` 而有舊版的 `desktop.json`，以其中的主題建立 `theme.json`，`desktop.json` 保留不動。舊檔無法解讀時主題為「跟隨系統」。
 
 既有設定檔沒有 `ExcelStyle` 區段時，匯出使用預設樣式（見 [Schema.ExcelStyle](#schemaexcelstyle)），不需要手動修改設定檔。
 

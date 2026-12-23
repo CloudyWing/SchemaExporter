@@ -16,9 +16,20 @@ public static class ServiceCollectionExtensions {
     /// <param name="services">要更新的服務集合。</param>
     /// <returns>已更新的服務集合。</returns>
     public static IServiceCollection AddSchemaExporterInfrastructure(this IServiceCollection services) {
-        ArgumentNullException.ThrowIfNull(services);
+        return services.AddSchemaExporterInfrastructure(AppPaths.UserConfigDirectory);
+    }
 
-        services.AddSingleton<ISettingsService, JsonSettingsService>();
+    /// <summary>
+    /// 註冊跨 Host 共用服務，使用者設定存取改用指定的使用者設定目錄。
+    /// </summary>
+    /// <param name="services">要更新的服務集合。</param>
+    /// <param name="userConfigDirectory">使用者設定目錄。</param>
+    /// <returns>已更新的服務集合。</returns>
+    public static IServiceCollection AddSchemaExporterInfrastructure(this IServiceCollection services, string userConfigDirectory) {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userConfigDirectory);
+
+        services.AddSingleton<ISettingsService>(_ => new JsonSettingsService(userConfigDirectory));
         services.AddSingleton<IOutputFolderLauncher, ShellOutputFolderLauncher>();
         services.AddSingleton<IConnectionStringProtector, DpapiConnectionStringProtector>();
         services.AddSingleton<IConnectionStringResolver, ConnectionStringResolver>();

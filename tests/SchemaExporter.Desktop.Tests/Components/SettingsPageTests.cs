@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 using AngleSharp.Dom;
 using Bunit;
+using CloudyWing.DesktopKit.MudBlazor;
+using CloudyWing.DesktopKit.Updates;
 using CloudyWing.SchemaExporter.Core;
+using CloudyWing.DesktopKit.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Desktop.Components.Pages;
-using CloudyWing.SchemaExporter.Desktop.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,11 +86,11 @@ public sealed class SettingsPageTests {
         cut.Find(".mud-select .mud-input-control").MouseDown();
         popover.WaitForState(() => FindThemeOption(popover, "深色") is not null);
         FindThemeOption(popover, "深色")!.TriggerEvent("onclick", new MouseEventArgs());
-        string preferencePath = host.ThemePreferenceFilePath;
+        string preferencePath = host.ThemeFilePath;
         cut.WaitForState(() => File.Exists(preferencePath));
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(host.ThemePreference.Mode, Is.EqualTo(ThemeMode.Dark));
+            Assert.That(host.ThemeService.Mode, Is.EqualTo(ThemeMode.Dark));
             Assert.That(File.ReadAllText(preferencePath), Does.Contain("Dark"));
             host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
         }
@@ -97,14 +99,14 @@ public sealed class SettingsPageTests {
     [Test]
     public void Render_WhenThemePreferenceCannotBeSaved_ShowsWarning() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
-        // 暫存檔路徑已被資料夾佔用時寫入會失敗，用來觸發儲存錯誤。
-        Directory.CreateDirectory(host.ThemePreferenceFilePath + ".tmp");
+        // 偏好檔路徑已被資料夾佔用時寫入會失敗，用來觸發儲存錯誤。
+        Directory.CreateDirectory(host.ThemeFilePath);
         IRenderedComponent<Settings> cut = RenderLoaded(host);
 
-        cut.InvokeAsync(() => host.ThemePreference.SetModeAsync(ThemeMode.Dark));
-        cut.WaitForState(() => cut.Markup.Contains("無法儲存主題設定", StringComparison.Ordinal));
+        cut.InvokeAsync(() => host.ThemeService.SetModeAsync(ThemeMode.Dark));
+        cut.WaitForState(() => host.ThemeService.SaveErrorMessage is not null && cut.FindAll(".mud-alert").Count > 0);
 
-        Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain("無法儲存主題設定"));
+        Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain(host.ThemeService.SaveErrorMessage!));
     }
 
     [Test]
@@ -394,6 +396,71 @@ public sealed class SettingsPageTests {
             Assert.That(cut.Markup, Does.Not.Contain("mud-color-picker"));
             Assert.That(group.GetAttribute("style"), Is.Null);
         }
+    }
+
+    [Test]
+    public void UpdateCard_WhenAutoCheckIsTurnedOffAndManualIsChosen_WritesUpdatePreference() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+
+        FindControl(cut.Find("#updates"), "input[type=checkbox]").Change(false);
+        cut.FindAll("#updates input[type=radio]")[1].Click();
+        cut.WaitForState(() => ReadSavedPreference(host.UpdatePreferenceFilePath).Contains("Manual", StringComparison.Ordinal));
+
+        Assert.That(File.ReadAllText(host.UpdatePreferenceFilePath), Does.Contain("\"AutoCheckEnabled\": false"));
+    }
+
+    [Test]
+    public void UpdateCard_WhenSettingsCannotBeLoaded_IsStillShown() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.SettingsService.ReadAsync().Returns(Task.FromException<SchemaOptions>(new InvalidOperationException("格式無效")));
+
+        IRenderedComponent<Settings> cut = host.Context.Render<Settings>();
+        cut.WaitForState(() => cut.Markup.Contains("重新讀取", StringComparison.Ordinal));
+
+        Assert.That(cut.FindAll("#updates input[type=checkbox]"), Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public async Task UpdateCard_WhenExportIsRunning_DisablesApplyWithReasonAsync() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IUpdateService service = await host.PrepareReadyUpdateAsync();
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+        IBusyCoordinator coordinator = host.Context.Services.GetRequiredService<IBusyCoordinator>();
+        bool disabledWhileIdle = FindApplyButton(cut).HasAttribute("disabled");
+
+        bool disabledWhileBusy;
+        string? reason;
+        await using (await coordinator.BeginOperationAsync(new BusyOperationOptions { Key = "export" })) {
+            cut.WaitForState(() => FindApplyButton(cut).HasAttribute("disabled"));
+            disabledWhileBusy = FindApplyButton(cut).HasAttribute("disabled");
+            reason = service.GetApplyAvailability().Reason;
+            Assert.That(cut.Find("#updates").TextContent, Does.Contain("匯出進行中，請完成後再更新。"));
+        }
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(disabledWhileIdle, Is.False);
+            Assert.That(disabledWhileBusy, Is.True);
+            Assert.That(reason, Is.EqualTo("匯出進行中，請完成後再更新。"));
+            Assert.That(cut.Find("#updates").TextContent, Does.Contain("尚未儲存的設定會遺失，請先儲存。"));
+        }
+    }
+
+    // 偏好檔以暫存檔置換寫入，置換當下讀取會失敗，視為尚未寫完。
+    private static string ReadSavedPreference(string path) {
+        try {
+            return File.ReadAllText(path);
+        } catch (IOException) {
+            return "";
+        }
+    }
+
+    private static IElement FindControl(IElement container, string selector) {
+        return container.QuerySelector(selector) ?? throw new AssertionException($"找不到 {selector}。");
+    }
+
+    private static IElement FindApplyButton(IRenderedComponent<Settings> cut) {
+        return cut.FindAll("#updates .dk-action-row button").Single();
     }
 
     private static IRenderedComponent<Settings> RenderExcelStyleTab(ComponentTestHost host) {

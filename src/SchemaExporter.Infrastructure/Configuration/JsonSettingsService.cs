@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using CloudyWing.DesktopKit.Core;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
+using CloudyWing.SchemaExporter.Infrastructure.Migration;
 
 namespace CloudyWing.SchemaExporter.Infrastructure.Configuration;
 
@@ -16,16 +18,34 @@ public sealed class JsonSettingsService : ISettingsService {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
 
+    internal const string SettingsVersionName = "SettingsVersion";
+    private const string SettingsFileName = "appsettings.json";
+    private const string BackupFileName = "appsettings.backup.json";
+    private const long CurrentSettingsVersion = 1;
+    private const int MaxSaveAttempts = 3;
+
+    private readonly AtomicFileStore store;
     private readonly string appsettingsPath;
-    private readonly string backupPath;
 
     /// <summary>
     /// 初始化 <see cref="JsonSettingsService"/> 類別的新執行個體，並設定 appsettings.json 與備份檔案路徑。
     /// </summary>
-    public JsonSettingsService() {
-        appsettingsPath = AppPaths.UserConfigFile;
-        backupPath = Path.Combine(AppPaths.UserConfigDirectory, "appsettings.backup.json");
+    public JsonSettingsService()
+        : this(AppPaths.UserConfigDirectory) {
     }
+
+    /// <summary>
+    /// 初始化 <see cref="JsonSettingsService"/> 類別的新執行個體，設定檔與備份檔案位於指定目錄。
+    /// </summary>
+    /// <param name="userConfigDirectory">使用者設定目錄。</param>
+    public JsonSettingsService(string userConfigDirectory) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(userConfigDirectory);
+        store = new AtomicFileStore(userConfigDirectory);
+        appsettingsPath = AppPaths.GetUserConfigFile(userConfigDirectory);
+    }
+
+    // 只供測試在讀取與寫入之間模擬其他程式改動設定檔。
+    internal Action? BeforeWrite { get; init; }
 
     /// <inheritdoc/>
     public async Task<SchemaOptions> LoadAsync() {
@@ -36,13 +56,15 @@ public sealed class JsonSettingsService : ISettingsService {
 
     /// <inheritdoc/>
     public async Task<SchemaOptions> ReadAsync() {
-        JsonObject root = await ReadRootObjectAsync().ConfigureAwait(false);
+        (JsonObject root, _) = await ReadRootObjectAsync().ConfigureAwait(false);
+        // 舊版本欄位的轉換見 Migration 資料夾。
+        LegacySettingsMigration.Apply(root);
         JsonNode? schemaNode = root[SchemaOptions.OptionsName]
             ?? throw new InvalidOperationException("appsettings.json 缺少 Schema 設定區段。");
 
         SchemaOptions options = schemaNode.Deserialize<SchemaOptions>(SerializerOptions)
             ?? throw new InvalidOperationException("無法讀取 Schema 設定區段。");
-        ApplyCompatibilityDefaults(options, schemaNode);
+        ApplyCompatibilityDefaults(options);
         return options;
     }
 
@@ -51,20 +73,36 @@ public sealed class JsonSettingsService : ISettingsService {
         ArgumentNullException.ThrowIfNull(options);
         await ValidateAsync(options).ConfigureAwait(false);
 
-        JsonObject root = await ReadRootObjectAsync().ConfigureAwait(false);
-        root[SchemaOptions.OptionsName] = JsonSerializer.SerializeToNode(options, SerializerOptions)
-            ?? throw new InvalidOperationException("無法序列化 Schema 設定。");
+        for (int attempt = 0; attempt < MaxSaveAttempts; attempt++) {
+            (JsonObject root, string? sha256) = await ReadRootObjectAsync().ConfigureAwait(false);
+            root[SchemaOptions.OptionsName] = JsonSerializer.SerializeToNode(options, SerializerOptions)
+                ?? throw new InvalidOperationException("無法序列化 Schema 設定。");
+            root[SettingsVersionName] = Math.Max(ReadSettingsVersion(root), CurrentSettingsVersion);
 
-        string tempPath = appsettingsPath + ".tmp";
-        string json = root.ToJsonString(SerializerOptions) + Environment.NewLine;
-        await File.WriteAllTextAsync(tempPath, json, new UTF8Encoding(false)).ConfigureAwait(false);
+            string json = root.ToJsonString(SerializerOptions) + Environment.NewLine;
+            BeforeWrite?.Invoke();
+            AtomicWriteOptions writeOptions = new() {
+                ExpectedSha256 = sha256,
+                BackupRelativePath = BackupFileName
+            };
+            AtomicWriteResult result = await store
+                .WriteAsync(SettingsFileName, new UTF8Encoding(false).GetBytes(json), writeOptions)
+                .ConfigureAwait(false);
 
-        if (File.Exists(appsettingsPath)) {
-            File.Replace(tempPath, appsettingsPath, backupPath, ignoreMetadataErrors: true);
-            return;
+            if (result.Status == AtomicWriteStatus.Saved) {
+                return;
+            }
+
+            if (result.Status == AtomicWriteStatus.ValidationFailed) {
+                throw new InvalidOperationException("無法序列化 Schema 設定。");
+            }
+
+            if (result.Sha256 is null) {
+                throw new FileNotFoundException("找不到 appsettings.json。", appsettingsPath);
+            }
         }
 
-        File.Move(tempPath, appsettingsPath);
+        throw new IOException("設定檔正被其他程式修改，請稍後再試一次。");
     }
 
     /// <inheritdoc/>
@@ -73,43 +111,38 @@ public sealed class JsonSettingsService : ISettingsService {
         return Task.FromResult(true);
     }
 
-    private async Task<JsonObject> ReadRootObjectAsync() {
-        if (!File.Exists(appsettingsPath)) {
+    private async Task<(JsonObject Root, string? Sha256)> ReadRootObjectAsync() {
+        FileReadResult file = await store.ReadAsync(SettingsFileName).ConfigureAwait(false);
+        if (!file.Exists) {
             throw new FileNotFoundException("找不到 appsettings.json。", appsettingsPath);
         }
 
-        string json = await File.ReadAllTextAsync(appsettingsPath, Encoding.UTF8).ConfigureAwait(false);
-        JsonNode? node = JsonNode.Parse(json);
-        return node as JsonObject ?? throw new InvalidOperationException("appsettings.json 格式無效，根節點必須為 JSON 物件。");
+        JsonObject root = JsonNode.Parse(ToUtf8(file.Content)) as JsonObject
+            ?? throw new InvalidOperationException("appsettings.json 格式無效，根節點必須為 JSON 物件。");
+        return (root, file.Sha256);
     }
 
-    private static void ApplyCompatibilityDefaults(SchemaOptions options, JsonNode schemaNode) {
+    // 使用者可能以文字編輯器把設定檔另存為 UTF-16，依 BOM 辨識後轉為剖析器接受的 UTF-8。
+    private static ReadOnlySpan<byte> ToUtf8(ReadOnlySpan<byte> content) {
+        if (content.StartsWith(Encoding.UTF8.Preamble)) {
+            return content[Encoding.UTF8.Preamble.Length..];
+        }
+
+        foreach (Encoding utf16 in (Encoding[])[Encoding.Unicode, Encoding.BigEndianUnicode]) {
+            if (content.StartsWith(utf16.Preamble)) {
+                return Encoding.UTF8.GetBytes(utf16.GetString(content[utf16.Preamble.Length..]));
+            }
+        }
+
+        return content;
+    }
+
+    private static long ReadSettingsVersion(JsonObject root) {
+        return root[SettingsVersionName] is JsonValue value && value.TryGetValue(out long version) ? version : 0;
+    }
+
+    private static void ApplyCompatibilityDefaults(SchemaOptions options) {
         options.Redaction ??= new SchemaRedactionOptions();
         options.ExcelStyle ??= new ExcelStyleOptions();
-
-        if (schemaNode["ExportResultOptions"] is not JsonObject exportResultOptionsNode) {
-            return;
-        }
-
-        if (exportResultOptionsNode.ContainsKey(nameof(ExportResultOptions.GenerateSchemaSummary))) {
-            return;
-        }
-
-        if (TryGetBoolean(exportResultOptionsNode, "GenerateAiContext", out bool generateSchemaSummary)) {
-            options.ExportResultOptions.GenerateSchemaSummary = generateSchemaSummary;
-        }
-    }
-
-    private static bool TryGetBoolean(JsonObject jsonObject, string propertyName, out bool value) {
-        value = false;
-        if (!jsonObject.TryGetPropertyValue(propertyName, out JsonNode? node)) {
-            return false;
-        }
-
-        if (node is not JsonValue jsonValue) {
-            return false;
-        }
-
-        return jsonValue.TryGetValue(out value);
     }
 }

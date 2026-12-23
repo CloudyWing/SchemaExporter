@@ -26,7 +26,7 @@ Schema Summary 會固定輸出 Relationships 區塊。外鍵 catalog 權限不�
 
 - `sidecar` 表示附屬於同一份 Excel 匯出的可讀或結構化補充檔案。
 - `snapshot` 與 `diff` 是可重複使用的資料契約，適合納入版本治理與 CI 流程。
-- `Schema Summary` 是目前的 AI context Markdown 輸出；既有設定檔中的 `GenerateAiContext` 會在讀取時轉為 `GenerateSchemaSummary`。
+- `Schema Summary` 是目前的 AI context Markdown 輸出；舊版設定檔只有 `GenerateAiContext` 時，讀取時視為 `GenerateSchemaSummary`。
 - `Markdown sidecar` 保留給完整人工閱讀輸出，不承擔 AI context 的精簡責任。
 
 ## Schema Summary 分檔

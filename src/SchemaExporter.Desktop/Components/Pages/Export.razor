@@ -43,7 +43,7 @@
                               Immediate="true"
                               Placeholder="例如 D:\SchemaExports"
                               Disabled="@Workspace.IsExporting" />
-                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FolderOpen" OnClick="Workspace.BrowseOutputPath" Disabled="@Workspace.IsExporting">瀏覽</MudButton>
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FolderOpen" OnClick="Workspace.BrowseOutputPathAsync" Disabled="@Workspace.IsExporting">瀏覽</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="Workspace.OpenOutputFolder" Disabled="@(Workspace.IsExporting || string.IsNullOrWhiteSpace(Workspace.OutputPath))">開啟</MudButton>
             </div>
 
@@ -85,7 +85,7 @@
                                               HelperText="留空表示不比對；指定時輸出 .diff.json"
                                               Clearable="true"
                                               Disabled="@Workspace.IsExporting" />
-                                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileOpen" OnClick="Workspace.BrowseDiffSourceSnapshot" Disabled="@Workspace.IsExporting">瀏覽</MudButton>
+                                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.FileOpen" OnClick="Workspace.BrowseDiffSourceSnapshotAsync" Disabled="@Workspace.IsExporting">瀏覽</MudButton>
                             </div>
 
                             <MudText Typo="Typo.subtitle2">檔名與完成後動作</MudText>

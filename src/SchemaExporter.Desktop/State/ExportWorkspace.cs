@@ -1,7 +1,7 @@
 using System.IO;
+using CloudyWing.DesktopKit.Core;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
-using CloudyWing.SchemaExporter.Desktop.Services;
 using CloudyWing.SchemaExporter.Infrastructure.Configuration;
 
 namespace CloudyWing.SchemaExporter.Desktop.State;
@@ -20,6 +20,7 @@ internal sealed class ExportWorkspace {
     private readonly IPromptService promptService;
     private readonly IFileDialogService fileDialogService;
     private readonly IOutputFolderLauncher outputFolderLauncher;
+    private readonly IBusyCoordinator busyCoordinator;
     private SchemaOptions schemaOptions = new() { ExportPath = "" };
     private CancellationTokenSource? currentExportCancellation;
     private volatile bool isAcceptingProgress;
@@ -34,13 +35,15 @@ internal sealed class ExportWorkspace {
     /// <param name="promptService">畫面內提示服務，負責 Snackbar 與錯誤對話框。</param>
     /// <param name="fileDialogService">原生檔案選擇對話框服務。</param>
     /// <param name="outputFolderLauncher">開啟輸出資料夾的 Shell 服務。</param>
+    /// <param name="busyCoordinator">登記進行中的匯出，讓關閉視窗與套用更新知道目前忙碌。</param>
     public ExportWorkspace(
         ISettingsService settingsService,
         SchemaExportOrchestrator exportOrchestrator,
         SchemaExportRequestResolver requestResolver,
         IPromptService promptService,
         IFileDialogService fileDialogService,
-        IOutputFolderLauncher outputFolderLauncher
+        IOutputFolderLauncher outputFolderLauncher,
+        IBusyCoordinator busyCoordinator
     ) {
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(exportOrchestrator);
@@ -48,6 +51,7 @@ internal sealed class ExportWorkspace {
         ArgumentNullException.ThrowIfNull(promptService);
         ArgumentNullException.ThrowIfNull(fileDialogService);
         ArgumentNullException.ThrowIfNull(outputFolderLauncher);
+        ArgumentNullException.ThrowIfNull(busyCoordinator);
 
         this.settingsService = settingsService;
         this.exportOrchestrator = exportOrchestrator;
@@ -55,6 +59,7 @@ internal sealed class ExportWorkspace {
         this.promptService = promptService;
         this.fileDialogService = fileDialogService;
         this.outputFolderLauncher = outputFolderLauncher;
+        this.busyCoordinator = busyCoordinator;
     }
 
     /// <summary>
@@ -286,8 +291,12 @@ internal sealed class ExportWorkspace {
     /// <summary>
     /// 開啟資料夾選擇對話框並更新匯出資料夾。
     /// </summary>
-    public void BrowseOutputPath() {
-        string? selectedPath = fileDialogService.PickFolder("選擇匯出資料夾", OutputPath);
+    /// <returns>代表非同步作業的工作。</returns>
+    public async Task BrowseOutputPathAsync() {
+        string? selectedPath = await fileDialogService.PickFolderAsync(new FolderPickerOptions {
+            Title = "選擇匯出資料夾",
+            InitialDirectory = OutputPath
+        });
         if (selectedPath is null) {
             return;
         }
@@ -299,12 +308,18 @@ internal sealed class ExportWorkspace {
     /// <summary>
     /// 開啟檔案選擇對話框並更新基準 snapshot 路徑。
     /// </summary>
-    public void BrowseDiffSourceSnapshot() {
-        string? selectedPath = fileDialogService.PickFile(
-            "選擇比對基準快照檔案",
-            "Schema Snapshot (*.snapshot.json)|*.snapshot.json|All Files (*.*)|*.*",
-            string.IsNullOrWhiteSpace(DiffSourceSnapshotPath) ? OutputPath : DiffSourceSnapshotPath
-        );
+    /// <returns>代表非同步作業的工作。</returns>
+    public async Task BrowseDiffSourceSnapshotAsync() {
+        string? selectedPath = await fileDialogService.PickFileAsync(new FilePickerOptions {
+            Title = "選擇比對基準快照檔案",
+            Filters = [
+                new FileTypeFilter { Description = "Schema Snapshot (*.snapshot.json)", Extensions = [".snapshot.json"] },
+                new FileTypeFilter { Description = "All Files (*.*)", Extensions = [] }
+            ],
+            InitialDirectory = string.IsNullOrWhiteSpace(DiffSourceSnapshotPath)
+                ? OutputPath
+                : Path.GetDirectoryName(DiffSourceSnapshotPath)
+        });
         if (selectedPath is null) {
             return;
         }
@@ -366,6 +381,12 @@ internal sealed class ExportWorkspace {
             connectionStringForRedaction = request.Connection.ConnectionString;
 
             ExportResult result;
+            await using IOperationLease lease = await busyCoordinator.BeginOperationAsync(
+                new BusyOperationOptions { Key = "export" },
+                cancellation.Token
+            );
+            // 關閉視窗或重新啟動時協調器取消租約，併入使用者取消的同一個來源。
+            using CancellationTokenRegistration leaseRegistration = lease.CancellationToken.Register(cancellation.Cancel);
             isAcceptingProgress = true;
             try {
                 result = await exportOrchestrator.ExportAsync(
@@ -395,7 +416,7 @@ internal sealed class ExportWorkspace {
             } else {
                 SetStatus("匯出完成。", StatusKind.Success);
             }
-        } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+        } catch (OperationCanceledException) when (cancellation.IsCancellationRequested || !busyCoordinator.IsAccepting) {
             SetStatus("匯出已取消，輸出資料夾中可能留有未完成的檔案。", StatusKind.Warning);
         } catch (ExportValidationException ex) {
             SetStatus(ex.Message, StatusKind.Warning);
@@ -420,8 +441,7 @@ internal sealed class ExportWorkspace {
             NotifyChanged();
         }
 
-        // 對話框在 IsExporting 重設之後才發出且不等待關閉；WebView 重建在匯出進行中會被延後，
-        // 若等使用者關閉對話框才結束匯出，畫面白屏時使用者無法關閉對話框，重建會被無限延後。
+        // 對話框在 IsExporting 重設之後才發出且不等待關閉，匯出的結束不取決於使用者能否操作畫面。
         if (errorDialog is { } dialog) {
             _ = promptService.ShowMessageAsync(dialog.Title, dialog.Message);
         }

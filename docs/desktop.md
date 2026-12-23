@@ -9,7 +9,14 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 ## 執行需求
 
 - Windows 10 或以上。
-- Microsoft Edge WebView2 Runtime。Windows 11 與已更新的 Windows 10 通常已內建；若畫面空白或無法啟動，請安裝 Evergreen 版 WebView2 Runtime。
+- Microsoft Edge WebView2 Runtime。Windows 11 與已更新的 Windows 10 通常已內建；找不到時程式會顯示下載網址後結束，請安裝 Evergreen 版 WebView2 Runtime。
+
+## 視窗與執行個體
+
+- 同一時間只開一個視窗。再次啟動程式會喚回已開啟的視窗。
+- 視窗位置與大小會記住，下次啟動時還原。
+- 記錄檔位於 `%LocalAppData%\SchemaExporter\logs\schema-exporter.log`。
+- 舊版本留下的 `%LocalAppData%\CloudyWing.SchemaExporter.WebView2` 資料夾已不使用，可自行刪除。
 
 ---
 
@@ -45,6 +52,8 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 
 「開始匯出」在連線、匯出設定檔與輸出資料夾都已填寫時才可按下。匯出期間表單鎖定、設定頁停用，按鈕改為「取消匯出」。取消後狀態區會提示輸出資料夾可能留有未完成的檔案。
 
+匯出中關閉視窗時，程式會取消匯出並最多等待 30 秒；逾時仍未停止時視窗重新顯示、程式繼續執行，可稍後再關閉。
+
 驗證失敗時，狀態區會顯示訊息並出現警告提示。連線、輸出與未預期錯誤時，狀態區會顯示訊息並跳出錯誤對話框，按「確定」關閉；訊息中的連線字串密碼會先遮罩。「開啟」資料夾失敗與「將目前選項存為預設值」的結果，以短暫出現的提示顯示。
 
 ### 狀態、結果與診斷
@@ -57,13 +66,13 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 
 ## 設定頁
 
-設定頁有「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。按下「儲存」會驗證後寫入設定檔並回到匯出頁；驗證失敗時不會寫入任何內容，錯誤訊息顯示在頁面下方。「取消」會捨棄尚未儲存的修改。將滑鼠移到頁面標題下方的說明文字上，會顯示設定檔的完整路徑。
+設定頁有「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。按下「儲存」會驗證後寫入設定檔並回到匯出頁；驗證失敗時不會寫入任何內容，錯誤訊息顯示在頁面下方。「取消」會捨棄尚未儲存的修改。將滑鼠移到頁面標題下方的說明文字上，會顯示設定檔的完整路徑。分頁之外另有更新區塊，見「[更新](#更新)」。
 
 設定頁只寫入連線、匯出設定檔、敏感資料遮罩規則與 Excel 樣式，輸出資料夾與輸出選項以設定檔最新內容為準。
 
 ### 外觀
 
-「主題」可選擇「跟隨系統」「淺色」「深色」，選擇後立即套用並儲存，不需按「儲存」，按「取消」也不會還原。主題儲存在 `%LocalAppData%\SchemaExporter\desktop.json`，這個檔案只供 Desktop 使用，不影響 CLI 與 `appsettings.json`；檔案缺漏或損毀時使用「跟隨系統」，無法儲存時會在區塊內顯示警告。
+「主題」可選擇「跟隨系統」「淺色」「深色」，選擇後立即套用並儲存，不需按「儲存」，按「取消」也不會還原。主題儲存在 `%LocalAppData%\SchemaExporter\theme.json`，這個檔案只供 Desktop 使用，不影響 CLI 與 `appsettings.json`；檔案缺漏或損毀時使用「跟隨系統」。由舊版升級時會沿用原本的主題，見「[向下相容](configuration.md#向下相容)」。無法儲存時會在區塊內顯示警告。
 
 ### 連線
 
@@ -116,8 +125,12 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 
 ## 更新
 
-啟動後會在背景檢查 GitHub Release 是否有新版本。有新版本時會以對話框詢問「立即更新」或「稍後」。選擇「稍後」時，AppBar 會顯示提示，下次啟動再詢問。選擇「立即更新」會下載更新，下載完成後顯示通知，按「確定」後才重新啟動。若關閉通知而未按「確定」（例如按 ESC），不會重新啟動，AppBar 會提示更新已下載、尚未套用。詢問期間畫面重新載入（例如解除螢幕鎖定後）視同選擇「稍後」。更新不會覆蓋 `%LocalAppData%\SchemaExporter\appsettings.json`。
+程式啟動後在背景檢查 GitHub Release，有新版本時自動下載。下載完成後標題列出現提示，按下提示會開啟設定頁的更新區塊，按「套用並重新啟動」才套用；關閉程式不會套用。尚未儲存的設定會在重新啟動時遺失，請先儲存。匯出期間不顯示提示，也不能套用更新。
+
+設定頁的更新區塊可以關閉「自動檢查更新」、將更新模式改為手動下載，或立即檢查更新。更新不會覆蓋 `%LocalAppData%\SchemaExporter` 內的設定。
+
+---
 
 ## 與 CLI 的關係
 
-Desktop 執行檔不再提供 CLI 模式。帶任何命令列引數啟動時會直接以結束代碼 `1` 結束，不開啟視窗。自動化與 AI Agent 請改用 `tools\CloudyWing.SchemaExporter.Cli.exe`，參閱 [cli.md](cli.md)。
+Desktop 執行檔不再提供 CLI 模式。除了程式自行重新啟動時使用的引數外，只接受 `--start-minimized`（啟動後最小化到工作列）；帶其他引數啟動時直接以結束代碼 `1` 結束，不開啟視窗。自動化與 AI Agent 請改用 `tools\CloudyWing.SchemaExporter.Cli.exe`，參閱 [cli.md](cli.md)。

@@ -6,21 +6,23 @@ internal sealed class AppSettingsTestScope : IDisposable {
     private readonly string? originalLocalAppData;
     private readonly byte[]? originalInstallConfig;
     private readonly byte[]? originalInstallBackupConfig;
-    private readonly string temporaryLocalAppDataRoot;
+    private readonly string temporaryRoot;
 
     public AppSettingsTestScope() {
         originalLocalAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
-        temporaryLocalAppDataRoot = Path.Combine(
+        temporaryRoot = Path.Combine(
             Path.GetTempPath(),
             "SchemaExporter.Tests",
             Guid.NewGuid().ToString("N")
         );
-        Environment.SetEnvironmentVariable("LOCALAPPDATA", temporaryLocalAppDataRoot);
+        // 受測成員一律以參數接收目錄；環境變數改指向暫存目錄只是避免漏傳目錄時寫到使用者的真實設定。
+        LocalAppDataDirectory = Path.Combine(temporaryRoot, "LocalAppData");
+        Environment.SetEnvironmentVariable("LOCALAPPDATA", LocalAppDataDirectory);
 
         InstallConfigPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         InstallBackupConfigPath = Path.Combine(AppContext.BaseDirectory, "appsettings.backup.json");
-        UserConfigDirectory = AppPaths.UserConfigDirectory;
-        UserConfigPath = AppPaths.UserConfigFile;
+        UserConfigDirectory = Path.Combine(temporaryRoot, "data");
+        UserConfigPath = AppPaths.GetUserConfigFile(UserConfigDirectory);
 
         originalInstallConfig = ReadBytesIfExists(InstallConfigPath);
         originalInstallBackupConfig = ReadBytesIfExists(InstallBackupConfigPath);
@@ -32,6 +34,8 @@ internal sealed class AppSettingsTestScope : IDisposable {
 
     public string UserConfigPath { get; }
 
+    public string LocalAppDataDirectory { get; }
+
     private string InstallBackupConfigPath { get; }
 
     public void Dispose() {
@@ -39,8 +43,8 @@ internal sealed class AppSettingsTestScope : IDisposable {
         RestoreFile(InstallBackupConfigPath, originalInstallBackupConfig);
         Environment.SetEnvironmentVariable("LOCALAPPDATA", originalLocalAppData);
 
-        if (Directory.Exists(temporaryLocalAppDataRoot)) {
-            Directory.Delete(temporaryLocalAppDataRoot, recursive: true);
+        if (Directory.Exists(temporaryRoot)) {
+            Directory.Delete(temporaryRoot, recursive: true);
         }
     }
 

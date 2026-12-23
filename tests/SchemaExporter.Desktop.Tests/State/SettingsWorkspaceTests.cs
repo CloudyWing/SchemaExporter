@@ -344,6 +344,25 @@ public sealed class SettingsWorkspaceTests {
     }
 
     [Test]
+    public async Task SaveAsync_WhenEncryptedConnectionStringIsBlank_ReportsRequiredMessage() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, "appsettings.json"), """
+            { "Schema": { "ExportPath": "C:\\Exports", "Connections": [ { "Name": "Primary", "ConnectionString": "a" } ] } }
+            """);
+        SettingsWorkspace sut = new(new JsonSettingsService(directory.Path), new DpapiConnectionStringProtector());
+        await sut.LoadAsync();
+        sut.SelectedConnection!.ConnectionString = "   ";
+        sut.SelectedConnection.IsEncrypted = true;
+
+        bool result = await sut.SaveAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.False);
+            Assert.That(sut.ErrorMessage, Does.Contain("ConnectionString 不可為空白"));
+        }
+    }
+
+    [Test]
     public void EditableExportProfile_WhenTextIsAssigned_NormalizesLines() {
         EditableExportProfile sut = new();
 

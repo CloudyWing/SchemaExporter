@@ -3,7 +3,8 @@
 @inject SettingsWorkspace Workspace
 @inject ExportWorkspace ExportWorkspace
 @inject NavigationManager Navigation
-@inject ThemePreference ThemePreference
+@inject ThemeService ThemeService
+@inject IScrollManager ScrollManager
 
 <MudStack Spacing="4" Class="page-stack">
     <div class="page-heading">
@@ -17,13 +18,13 @@
     <MudPaper Elevation="0" Outlined="true" Class="content-card">
         <MudStack Spacing="3">
             <MudText Typo="Typo.h6">外觀</MudText>
-            <MudSelect T="ThemeMode" Label="主題" Value="@ThemePreference.Mode" ValueChanged="ThemePreference.SetModeAsync" HelperText="選擇後立即套用，不需按「儲存」。">
+            <MudSelect T="ThemeMode" Label="主題" Value="@ThemeService.Mode" ValueChanged="SetThemeAsync" HelperText="選擇後立即套用，不需按「儲存」。">
                 <MudSelectItem T="ThemeMode" Value="@ThemeMode.System">跟隨系統</MudSelectItem>
                 <MudSelectItem T="ThemeMode" Value="@ThemeMode.Light">淺色</MudSelectItem>
                 <MudSelectItem T="ThemeMode" Value="@ThemeMode.Dark">深色</MudSelectItem>
             </MudSelect>
-            @if (ThemePreference.ErrorMessage is not null) {
-                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">@ThemePreference.ErrorMessage</MudAlert>
+            @if (ThemeService.SaveErrorMessage is not null) {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">@ThemeService.SaveErrorMessage</MudAlert>
             }
         </MudStack>
     </MudPaper>
@@ -145,7 +146,7 @@
                     <MudStack Spacing="3">
                         <MudText Typo="Typo.h6">字型</MudText>
                         <div class="option-grid" role="group" aria-label="字型">
-                            <MudAutocomplete T="string" Label="字型名稱" @bind-Value="Workspace.ExcelStyle.FontName" SearchFunc="SearchFontNamesAsync" CoerceValue="true" ResetValueOnEmptyText="true" Error="@string.IsNullOrWhiteSpace(Workspace.ExcelStyle.FontName)" ErrorText="請輸入字型名稱。" />
+                            <MudAutocomplete T="string" Label="字型名稱" @bind-Value="Workspace.ExcelStyle.FontName" SearchFunc="SearchFontNamesAsync" CoerceValue="true" ResetValueOnEmptyText="true" OpenOnFocus="true" Error="@string.IsNullOrWhiteSpace(Workspace.ExcelStyle.FontName)" ErrorText="請輸入字型名稱。" />
                             <MudNumericField T="int" Label="字級" @bind-Value="Workspace.ExcelStyle.FontSize" Min="1" Max="409" />
                         </div>
 
@@ -206,6 +207,11 @@
             <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@isSaving">儲存</MudButton>
         </MudStack>
     }
+
+    @* 放在載入判斷之外，設定檔損毀時仍可更新程式。 *@
+    <div id="updates">
+        <UpdateSettingsPanel ReadyDescription="重新啟動後套用。尚未儲存的設定會遺失，請先儲存。" />
+    </div>
 </MudStack>
 
 @code {
@@ -215,18 +221,45 @@
     private bool isLoading = true;
     private bool isSaving;
     private bool showConnectionString;
+    private bool scrollToUpdatesPending;
 
     protected override async Task OnInitializedAsync() {
-        ThemePreference.Changed += HandleThemeChanged;
+        ThemeService.Changed += HandleThemeChanged;
+        Navigation.LocationChanged += HandleLocationChanged;
+        scrollToUpdatesPending = IsUpdatesLocation();
         await LoadAsync();
     }
 
+    // 片段導覽發生時設定內容可能還沒載入，更新卡片的位置在載入完成後才確定，因此在該次繪製後捲動。
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (scrollToUpdatesPending && !isLoading) {
+            scrollToUpdatesPending = false;
+            await ScrollManager.ScrollIntoViewAsync("#updates", ScrollBehavior.Auto);
+        }
+    }
+
     public void Dispose() {
-        ThemePreference.Changed -= HandleThemeChanged;
+        ThemeService.Changed -= HandleThemeChanged;
+        Navigation.LocationChanged -= HandleLocationChanged;
     }
 
     private void HandleThemeChanged() {
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args) {
+        if (IsUpdatesLocation()) {
+            scrollToUpdatesPending = true;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool IsUpdatesLocation() {
+        return new Uri(Navigation.Uri).Fragment == "#updates";
+    }
+
+    private Task SetThemeAsync(ThemeMode mode) {
+        return ThemeService.SetModeAsync(mode);
     }
 
     private async Task LoadAsync() {

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using CloudyWing.DesktopKit.Security;
 
 namespace CloudyWing.SchemaExporter.Infrastructure.Security;
 
@@ -21,8 +22,8 @@ public sealed class DpapiConnectionStringProtector : IConnectionStringProtector 
             throw new PlatformNotSupportedException(NotSupportedMessage);
         }
 
-        byte[] protectedBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(connectionString), Entropy, DataProtectionScope.CurrentUser);
-        return ConnectionStringFormat.ProtectedPrefix + Convert.ToBase64String(protectedBytes);
+        // 套件的建構式在非 Windows 會擲出例外，因此在平台判斷之後才建立。
+        return new DpapiStringProtector(new DpapiSecretProtector(Entropy)).Protect(connectionString);
     }
 
     /// <inheritdoc/>
@@ -37,13 +38,16 @@ public sealed class DpapiConnectionStringProtector : IConnectionStringProtector 
             throw new CryptographicException("連線字串不是加密格式。");
         }
 
-        byte[] protectedBytes;
+        // 套件的錯誤訊息不同，內容是否損毀在呼叫前自行判定，系統解密失敗的例外則原樣擲出。
+        string encoded = payload[ConnectionStringFormat.ProtectedPrefix.Length..];
         try {
-            protectedBytes = Convert.FromBase64String(payload[ConnectionStringFormat.ProtectedPrefix.Length..]);
+            if (Convert.FromBase64String(encoded).Length == 0) {
+                throw new CryptographicException("加密連線字串的內容已損毀。");
+            }
         } catch (FormatException ex) {
             throw new CryptographicException("加密連線字串的內容已損毀。", ex);
         }
 
-        return Encoding.UTF8.GetString(ProtectedData.Unprotect(protectedBytes, Entropy, DataProtectionScope.CurrentUser));
+        return new DpapiStringProtector(new DpapiSecretProtector(Entropy)).Unprotect(payload);
     }
 }

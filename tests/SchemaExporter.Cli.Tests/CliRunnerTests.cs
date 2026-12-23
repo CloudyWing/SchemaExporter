@@ -500,6 +500,26 @@ public sealed class CliRunnerTests {
     }
 
     [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSettingsUseLegacyAiContextName_WritesSummaryWithoutChangingFile() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings(null);
+        JsonNode root = JsonNode.Parse(await File.ReadAllTextAsync(AppPaths.UserConfigFile))!;
+        root["Schema"]!["ExportResultOptions"]!["GenerateAiContext"] = true;
+        await File.WriteAllTextAsync(AppPaths.UserConfigFile, root.ToJsonString());
+        byte[] before = await File.ReadAllBytesAsync(AppPaths.UserConfigFile);
+
+        (int exitCode, string output, string error) = await RunExportAsync(scope);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success), error);
+            Assert.That(Directory.GetFiles(scope.OutputDirectory, "*schema-summary.md"), Is.Not.Empty);
+            Assert.That(await File.ReadAllBytesAsync(AppPaths.UserConfigFile), Is.EqualTo(before));
+            Assert.That(output, Does.Not.Contain("GenerateAiContext").And.Not.Contain("SettingsVersion"));
+        }
+    }
+
+    [Test]
     public async Task RunAsync_WhenHelpIsRequested_DoesNotMentionStyleOptions() {
         CliRunner sut = CreateRunner();
 
