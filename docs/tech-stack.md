@@ -245,7 +245,7 @@ sheet.SetColumnWidth(0, 40D)  // 欄位名稱
 GridTemplate headerTemplate = new();
 
 headerTemplate
-    .CreateRow()
+    .CreateRow(CalculateInfoRowHeight(styles, firstRowCells))
         .CreateCell("Schema：",             cellStyle: styles.InfoLabel)
         .CreateCell(databaseObject.SchemaName, colSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("物件名稱：",           cellStyle: styles.InfoLabel)
@@ -254,7 +254,7 @@ headerTemplate
             cell.ValueGenerator = static (_, _) => "回到資料表清單";
             cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink("資料表清單", "A1");
         }, cellStyle: styles.InfoLink)
-    .CreateRow(Constants.AutoFitRowHeight)
+    .CreateRow(CalculateInfoRowHeight(styles, secondRowCells))
         .CreateCell("類型：",               cellStyle: styles.InfoLabel)
         .CreateCell(databaseObject.ObjectType, colSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("資料表描述：",         cellStyle: styles.InfoLabel)
@@ -262,6 +262,8 @@ headerTemplate
 
 sheet.AddTemplate(headerTemplate);
 ```
+
+只有這兩列含合併儲存格，Excel 不會自動調整其列高，因此由 `ExcelRowHeightCalculator` 依字元類別估算。其他列不寫列高，由 Excel 開啟檔案時依字型、欄寬與自動換行決定；也不呼叫 `SetDefaultRowHeight`，否則 Excel 會停止自動調整。
 
 `CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
 
@@ -290,12 +292,13 @@ sheet.AddTemplate(columnsTemplate);
 ### 輸出 Excel 檔案
 
 ```csharp
-using SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
+SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
+document.SetDefaultFont(styles.BaseFont);
 // ... 加入工作表與 Template ...
-document.Save(outputFilePath);
+document.ExportFile(filePath, SpreadsheetFileMode.Create);
 ```
 
-`SpreadsheetDocument` 實作 `IDisposable`，務必在 `using` 區塊內使用。
+`SetDefaultFont` 只作用於該份文件，使 `styles.xml` 的預設字型等於使用者設定。
 
 ---
 

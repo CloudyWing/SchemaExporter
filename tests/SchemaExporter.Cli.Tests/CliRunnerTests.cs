@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.IO.Compression;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
@@ -477,6 +479,37 @@ public sealed class CliRunnerTests {
             Assert.That(coreSheet.Cell("A1").Style.Font.FontSize, Is.EqualTo(cliSheet.Cell("A1").Style.Font.FontSize));
             Assert.That(coreSheet.SheetView.SplitRow, Is.EqualTo(cliSheet.SheetView.SplitRow));
         }
+
+        (string cliStyles, List<string> cliLayout) = ReadLayout(Directory.GetFiles(scope.OutputDirectory, "*.xlsx").Single());
+        (string coreStyles, List<string> coreLayout) = ReadLayout(Directory.GetFiles(coreOutputDirectory, "*.xlsx").Single());
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(coreStyles, Is.EqualTo(cliStyles));
+            Assert.That(coreLayout, Is.EqualTo(cliLayout));
+            Assert.That(cliLayout.Count(x => x.Contains(" ht=", StringComparison.Ordinal)), Is.EqualTo(2));
+        }
+    }
+
+    // 取出 styles.xml 全文，以及各工作表的欄寬與明確列高。
+    private static (string Styles, List<string> Layout) ReadLayout(string path) {
+        using ZipArchive archive = ZipFile.OpenRead(path);
+        XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        using Stream stylesStream = archive.GetEntry("xl/styles.xml")!.Open();
+        string styles = XDocument.Load(stylesStream).ToString();
+        List<string> layout = [];
+        IOrderedEnumerable<ZipArchiveEntry> sheets = archive.Entries
+            .Where(x => x.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal) && x.Name.EndsWith(".xml", StringComparison.Ordinal))
+            .OrderBy(x => x.FullName, StringComparer.Ordinal);
+        foreach (ZipArchiveEntry entry in sheets) {
+            using Stream stream = entry.Open();
+            XElement sheet = XDocument.Load(stream).Root!;
+            layout.AddRange(sheet.Descendants(main + "col")
+                .Select(x => $"{entry.Name} col={x.Attribute("min")?.Value} width={x.Attribute("width")?.Value}"));
+            layout.AddRange(sheet.Descendants(main + "row")
+                .Where(x => x.Attribute("ht") is not null)
+                .Select(x => $"{entry.Name} row={x.Attribute("r")?.Value} ht={x.Attribute("ht")?.Value}"));
+        }
+
+        return (styles, layout);
     }
 
     [Test]

@@ -23,6 +23,8 @@ public sealed partial class SchemaExportOrchestrator {
     private const string BackToTableListText = "回到資料表清單";
     private const string HyperlinkTargetCell = "A1";
     private static readonly char[] InvalidSheetNameCharacters = [':', '\\', '/', '?', '*', '[', ']'];
+    // 明細頁各欄寬度，設定欄寬與估算合併資訊列的列高共用同一份。
+    private static readonly double[] TableDetailColumnWidths = [40D, 15D, 15D, 15D, 25D, 50D, 18D];
     private static readonly Regex ConnectionStringPasswordPattern = new(
         @"(?<key>\b(?:password|pwd)\b)\s*=\s*(?<value>""(?:[^""]|"""")*""|'(?:[^']|'')*'|[^;]*)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase
@@ -780,6 +782,8 @@ public sealed partial class SchemaExportOrchestrator {
                 cancellationToken.ThrowIfCancellationRequested();
                 Dictionary<DatabaseObjectKey, string> sheetNames = BuildSheetNames(filteredExport.Objects, diagnostics);
                 SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
+                // Excel 以預設字型換算欄寬與列高，因此預設字型須與儲存格字型一致。
+                document.SetDefaultFont(styles.BaseFont);
 
                 BuildTableListSheet(document, filteredExport.Objects, sheetNames, styles);
                 ReportProgress(progress, ExportStage.GeneratingExport, "正在建立資料表清單工作表...", 52);
@@ -869,9 +873,7 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ExcelRowStyles<DatabaseObjectSchema> rows = new(styles, databaseObjects);
         CellStyle header = styles.Header;
-        RecordSetTemplate<DatabaseObjectSchema> template = new(databaseObjects) {
-            RecordHeight = Constants.AutoFitRowHeight
-        };
+        RecordSetTemplate<DatabaseObjectSchema> template = new(databaseObjects);
         template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
             .Add(
                 "名稱", x => x.ObjectName,
@@ -897,9 +899,7 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ExcelRowStyles<DatabaseColumnSchema> rows = new(styles, columns);
         CellStyle header = styles.Header;
-        RecordSetTemplate<DatabaseColumnSchema> template = new(columns) {
-            RecordHeight = Constants.AutoFitRowHeight
-        };
+        RecordSetTemplate<DatabaseColumnSchema> template = new(columns);
         template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
             .Add("物件名稱", x => x.ObjectName, header, x => rows.Left(x.Record))
             .Add("欄位名稱", x => x.ColumnName, header, x => rows.Left(x.Record))
@@ -931,9 +931,7 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ExcelRowStyles<DatabaseRoutineSchema> rows = new(styles, routines);
         CellStyle header = styles.Header;
-        RecordSetTemplate<DatabaseRoutineSchema> template = new(routines) {
-            RecordHeight = Constants.AutoFitRowHeight
-        };
+        RecordSetTemplate<DatabaseRoutineSchema> template = new(routines);
         template.Columns.Add("Schema", x => x.SchemaName, header, x => rows.Left(x.Record))
             .Add("容器", x => x.ContainerName, header, x => rows.Left(x.Record))
             .Add("名稱", x => x.RoutineName, header, x => rows.Left(x.Record))
@@ -971,9 +969,7 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ExcelRowStyles<DatabaseForeignKeySchema> rows = new(styles, relationships);
         CellStyle header = styles.Header;
-        RecordSetTemplate<DatabaseForeignKeySchema> template = new(relationships) {
-            RecordHeight = Constants.AutoFitRowHeight
-        };
+        RecordSetTemplate<DatabaseForeignKeySchema> template = new(relationships);
         template.Columns.Add("外鍵名稱", x => x.ForeignKeyName, header, x => rows.Left(x.Record))
             .Add("來源 Schema", x => x.SourceSchemaName, header, x => rows.Left(x.Record))
             .Add("來源資料表", x => x.SourceTableName, header, x => rows.Left(x.Record))
@@ -1003,9 +999,7 @@ public sealed partial class SchemaExportOrchestrator {
     ) {
         ExcelRowStyles<ExportDiagnostic> rows = new(styles, diagnostics);
         CellStyle header = styles.Header;
-        RecordSetTemplate<ExportDiagnostic> template = new(diagnostics) {
-            RecordHeight = Constants.AutoFitRowHeight
-        };
+        RecordSetTemplate<ExportDiagnostic> template = new(diagnostics);
         template.Columns.Add("嚴重性", x => x.SeverityText, header, x => rows.Left(x.Record))
             .Add("類別", x => x.CategoryText, header, x => rows.Left(x.Record))
             .Add("支援層級", x => x.SupportLevelText, header, x => rows.Left(x.Record))
@@ -1076,22 +1070,36 @@ public sealed partial class SchemaExportOrchestrator {
         ExcelStyleSet styles
     ) {
         CellStyle header = styles.Header;
+        (string Text, int ColumnSpan, CellStyle Style)[][] infoRows = [
+            [
+                ("Schema：", 1, styles.InfoLabel),
+                (databaseObject.SchemaName, 2, styles.InfoValue),
+                ("物件名稱：", 1, styles.InfoLabel),
+                (databaseObject.ObjectName, 2, styles.InfoValue),
+                (BackToTableListText, 1, styles.InfoLink)
+            ],
+            [
+                ("類型：", 1, styles.InfoLabel),
+                (databaseObject.ObjectType, 2, styles.InfoValue),
+                ("資料表描述：", 1, styles.InfoLabel),
+                (databaseObject.ObjectDescription ?? "", 3, styles.InfoValue)
+            ]
+        ];
         GridTemplate headerTemplate = new();
-        headerTemplate
-            .CreateRow()
-            .CreateCell("Schema：", cellStyle: styles.InfoLabel)
-            .CreateCell(databaseObject.SchemaName, 2, cellStyle: styles.InfoValue)
-            .CreateCell("物件名稱：", cellStyle: styles.InfoLabel)
-            .CreateCell(databaseObject.ObjectName, 2, cellStyle: styles.InfoValue)
-            .CreateCell(cell => {
-                cell.ValueGenerator = static (_, _) => BackToTableListText;
-                cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink(TableListSheetName, HyperlinkTargetCell);
-            }, cellStyle: styles.InfoLink)
-            .CreateRow(Constants.AutoFitRowHeight)
-            .CreateCell("類型：", cellStyle: styles.InfoLabel)
-            .CreateCell(databaseObject.ObjectType, 2, cellStyle: styles.InfoValue)
-            .CreateCell("資料表描述：", cellStyle: styles.InfoLabel)
-            .CreateCell(databaseObject.ObjectDescription ?? "", 3, cellStyle: styles.InfoValue);
+        foreach ((string Text, int ColumnSpan, CellStyle Style)[] infoRow in infoRows) {
+            headerTemplate.CreateRow(CalculateInfoRowHeight(styles, infoRow));
+            foreach ((string text, int columnSpan, CellStyle style) in infoRow) {
+                if (style != styles.InfoLink) {
+                    headerTemplate.CreateCell(text, columnSpan, cellStyle: style);
+                    continue;
+                }
+
+                headerTemplate.CreateCell(cell => {
+                    cell.ValueGenerator = static (_, _) => BackToTableListText;
+                    cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink(TableListSheetName, HyperlinkTargetCell);
+                }, cellStyle: style);
+            }
+        }
 
         ExcelRowStyles<DatabaseColumnSchema> columnRows = new(styles, columns, IsPrimaryKeyColumn);
         RecordSetTemplate<DatabaseColumnSchema> columnsTemplate = new(columns);
@@ -1109,7 +1117,7 @@ public sealed partial class SchemaExportOrchestrator {
 
         if (indexes.Count > 0) {
             ExcelRowStyles<DatabaseIndexSchema> indexRows = new(styles, indexes);
-            RecordSetTemplate<DatabaseIndexSchema> indexesTemplate = new(indexes) { RecordHeight = Constants.AutoFitRowHeight };
+            RecordSetTemplate<DatabaseIndexSchema> indexesTemplate = new(indexes);
             indexesTemplate.Columns.Add("索引名稱", x => x.IndexName, header, x => indexRows.Left(x.Record))
                 .Add("是否為 PK", x => x.IsPrimaryKey, header, x => indexRows.Center(x.Record))
                 .Add("是否為叢集索引", x => x.IsClustered, header, x => indexRows.Center(x.Record))
@@ -1130,9 +1138,7 @@ public sealed partial class SchemaExportOrchestrator {
 
         if (relationships.Count > 0) {
             ExcelRowStyles<DatabaseForeignKeySchema> relationRows = new(styles, relationships);
-            RecordSetTemplate<DatabaseForeignKeySchema> relationshipsTemplate = new(relationships) {
-                RecordHeight = Constants.AutoFitRowHeight
-            };
+            RecordSetTemplate<DatabaseForeignKeySchema> relationshipsTemplate = new(relationships);
             relationshipsTemplate.Columns.Add("外鍵名稱", x => x.ForeignKeyName, header, x => relationRows.Left(x.Record))
                 .Add("來源欄位", x => x.SourceColumnName, header, x => relationRows.Left(x.Record))
                 .Add("參考 Schema", x => x.ReferencedSchemaName, header, x => relationRows.Left(x.Record))
@@ -1144,14 +1150,27 @@ public sealed partial class SchemaExportOrchestrator {
                 .AddTemplate(relationshipsTemplate);
         }
 
-        sheet.SetColumnWidth(0, 40D)
-            .SetColumnWidth(1, 15D)
-            .SetColumnWidth(2, 15D)
-            .SetColumnWidth(3, 15D)
-            .SetColumnWidth(4, 25D)
-            .SetColumnWidth(5, 50D)
-            .SetColumnWidth(6, 18D);
+        for (int column = 0; column < TableDetailColumnWidths.Length; column++) {
+            sheet.SetColumnWidth(column, TableDetailColumnWidths[column]);
+        }
+
         styles.ApplyDetailSheet(sheet);
+    }
+
+    private static double CalculateInfoRowHeight(
+        ExcelStyleSet styles,
+        IReadOnlyList<(string Text, int ColumnSpan, CellStyle Style)> cells
+    ) {
+        List<ExcelRowHeightCell> measuredCells = [];
+        int column = 0;
+        foreach ((string text, int columnSpan, CellStyle style) in cells) {
+            double width = TableDetailColumnWidths.Skip(column).Take(columnSpan).Sum();
+            bool isBold = style.Font.Style.HasFlag(FontStyles.Bold);
+            measuredCells.Add(new ExcelRowHeightCell(text, width, isBold));
+            column += columnSpan;
+        }
+
+        return ExcelRowHeightCalculator.Calculate(measuredCells, styles.BaseFont.Size);
     }
 
     private static bool IsPrimaryKeyColumn(DatabaseColumnSchema column) {
