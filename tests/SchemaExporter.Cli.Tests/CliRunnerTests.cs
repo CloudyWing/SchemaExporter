@@ -345,10 +345,14 @@ public sealed class CliRunnerTests {
             : ["export", "--connection", connection.Name];
 
         try {
-            int result = await RunWithConsoleCaptureAsync(sut, args);
+            (int result, string output, string _) = await RunAndCaptureAsync(sut, args);
 
             using (Assert.EnterMultipleScope()) {
                 Assert.That(result, Is.EqualTo((int)CliExitCode.Success));
+                // 進度在回報當下寫出，全部進度行都在完成訊息之前。
+                string[] parts = output.Split("Export completed successfully.");
+                Assert.That(parts[0], Does.Contain("[Completed] 匯出完成"));
+                Assert.That(parts[1], Does.Not.Match(@"(?m)^\[(Validating|LoadingSchema|ApplyingFilters|GeneratingExport|Finalizing|Completed)\]"));
                 launcher.Received(passOpenFlag ? 1 : 0).Open(Arg.Any<string>());
             }
         } finally {
