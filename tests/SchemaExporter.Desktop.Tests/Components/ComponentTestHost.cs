@@ -26,6 +26,7 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
         SettingsService = Substitute.For<ISettingsService>();
         SettingsService.LoadAsync().Returns(_ => Task.FromResult(options));
         SettingsService.ReadAsync().Returns(_ => Task.FromResult(options));
+        SettingsService.StubUpdate(SavedOptions.Add);
         ProviderFactory = Substitute.For<IDatabaseSchemaProviderFactory>();
         Prompt = Substitute.For<IPromptService>();
         Protector = Substitute.For<IConnectionStringProtector>();
@@ -64,6 +65,8 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
     public new BunitContext Context => base.Context;
 
     public ISettingsService SettingsService { get; }
+
+    public List<SchemaOptions> SavedOptions { get; } = [];
 
     public IDatabaseSchemaProviderFactory ProviderFactory { get; }
 

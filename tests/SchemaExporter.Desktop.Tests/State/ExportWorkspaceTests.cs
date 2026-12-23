@@ -40,7 +40,7 @@ public sealed class ExportWorkspaceTests {
         settingsService.LoadAsync().Returns(Task.FromResult(loadedOptions));
         settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(options => savedOptions = options);
         IPromptService promptService = Substitute.For<IPromptService>();
         ExportWorkspace sut = CreateWorkspace(settingsService, promptService: promptService);
         await sut.ReloadSettingsAsync();
@@ -89,6 +89,33 @@ public sealed class ExportWorkspaceTests {
     }
 
     [Test]
+    public async Task SaveDefaultsAsync_WhenUpdateIsRetried_AppliesSameUiValuesToLatestContent() {
+        SchemaOptions loadedOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.LoadAsync().Returns(Task.FromResult(loadedOptions));
+        ExportWorkspace sut = CreateWorkspace(settingsService);
+        SchemaOptions? savedOptions = null;
+        settingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>()).Returns(call => {
+            Func<SchemaOptions, SchemaOptions> update = call.Arg<Func<SchemaOptions, SchemaOptions>>();
+            update(SettingsServiceStub.Clone(loadedOptions));
+            sut.OutputPath = @"C:\ChangedWhileSaving";
+            SchemaOptions latest = SettingsServiceStub.Clone(loadedOptions);
+            latest.ExportResultOptions.DiffSourceSnapshotPath = @"C:\external.snapshot.json";
+            savedOptions = update(latest);
+            return Task.FromResult(savedOptions);
+        });
+        await sut.ReloadSettingsAsync();
+        sut.OutputPath = @"C:\FromPage";
+
+        await sut.SaveDefaultsAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(savedOptions?.ExportPath, Is.EqualTo(@"C:\FromPage"));
+            Assert.That(savedOptions?.ExportResultOptions.DiffSourceSnapshotPath, Is.EqualTo(@"C:\external.snapshot.json"));
+        }
+    }
+
+    [Test]
     public async Task SaveDefaultsAsync_WhenLatestSettingsHaveExcelStyle_KeepsItInsteadOfResettingToDefault() {
         SchemaOptions initialOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
         SchemaOptions latestOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
@@ -104,7 +131,7 @@ public sealed class ExportWorkspaceTests {
         settingsService.LoadAsync().Returns(Task.FromResult(initialOptions));
         settingsService.ReadAsync().Returns(Task.FromResult(latestOptions));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(options => savedOptions = options);
         ExportWorkspace sut = CreateWorkspace(settingsService);
         await sut.ReloadSettingsAsync();
 
@@ -168,7 +195,7 @@ public sealed class ExportWorkspaceTests {
         settingsService.LoadAsync().Returns(Task.FromResult(initialOptions));
         settingsService.ReadAsync().Returns(Task.FromResult(latestOptions));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(options => savedOptions = options);
         ExportWorkspace sut = CreateWorkspace(settingsService);
         await sut.ReloadSettingsAsync();
 
@@ -190,7 +217,7 @@ public sealed class ExportWorkspaceTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(result, Is.False);
-            await settingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            await settingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
             promptService.Received(1).Notify(StatusKind.Warning, "請先輸入匯出資料夾路徑。");
             await promptService.DidNotReceive().ShowMessageAsync(Arg.Any<string>(), Arg.Any<string>());
         }
@@ -202,7 +229,7 @@ public sealed class ExportWorkspaceTests {
         SchemaOptions options = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
         settingsService.LoadAsync().Returns(Task.FromResult(options));
         settingsService.ReadAsync().Returns(Task.FromResult(options));
-        settingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(Task.FromException(new ExportValidationException("設定檔格式無效")));
+        settingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>()).Returns(Task.FromException<SchemaOptions>(new ExportValidationException("設定檔格式無效")));
         IPromptService promptService = Substitute.For<IPromptService>();
         ExportWorkspace sut = CreateWorkspace(settingsService, promptService: promptService);
         await sut.ReloadSettingsAsync();
@@ -223,7 +250,7 @@ public sealed class ExportWorkspaceTests {
         SchemaOptions options = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
         settingsService.LoadAsync().Returns(Task.FromResult(options));
         settingsService.ReadAsync().Returns(Task.FromResult(options));
-        settingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(Task.FromException(new IOException("磁碟已滿")));
+        settingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>()).Returns(Task.FromException<SchemaOptions>(new IOException("磁碟已滿")));
         IPromptService promptService = Substitute.For<IPromptService>();
         ExportWorkspace sut = CreateWorkspace(settingsService, promptService: promptService);
         await sut.ReloadSettingsAsync();
@@ -560,6 +587,7 @@ public sealed class ExportWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.LoadAsync().Returns(Task.FromResult(CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions())));
         settingsService.ReadAsync().Returns(Task.FromResult(CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions())));
+        settingsService.StubUpdate(_ => { });
         ExportWorkspace sut = CreateWorkspace(settingsService);
         await sut.ReloadSettingsAsync();
 
@@ -568,7 +596,7 @@ public sealed class ExportWorkspaceTests {
         using (Assert.EnterMultipleScope()) {
             Assert.That(result, Is.True);
             await settingsService.Received(1).LoadAsync();
-            await settingsService.Received(1).ReadAsync();
+            await settingsService.Received(1).UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 

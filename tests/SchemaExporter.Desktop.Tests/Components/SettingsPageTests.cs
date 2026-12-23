@@ -92,7 +92,7 @@ public sealed class SettingsPageTests {
         using (Assert.EnterMultipleScope()) {
             Assert.That(host.ThemeService.Mode, Is.EqualTo(ThemeMode.Dark));
             Assert.That(File.ReadAllText(preferencePath), Does.Contain("Dark"));
-            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 
@@ -169,7 +169,7 @@ public sealed class SettingsPageTests {
             Assert.That(FindControl(cut, "啟用隔行底色").HasAttribute("checked"), Is.True);
             Assert.That(FindControl(cut, "字型名稱").GetAttribute("value"), Is.EqualTo("微軟正黑體"));
             Assert.That(FindControl(cut, "字級").GetAttribute("value"), Is.EqualTo("11"));
-            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 
@@ -218,7 +218,7 @@ public sealed class SettingsPageTests {
             .TriggerEvent("onclick", new MouseEventArgs());
         FindButton(cut, "儲存").Click();
 
-        host.SettingsService.Received(1).SaveAsync(Arg.Is<SchemaOptions>(x => x.ExcelStyle.FontName == "Arial"));
+        Assert.That(host.SavedOptions.Select(x => x.ExcelStyle.FontName), Is.EqualTo(new[] { "Arial" }));
     }
 
     [Test]
@@ -245,7 +245,7 @@ public sealed class SettingsPageTests {
         FindControl(cut, "字型名稱").Input("標楷體");
         FindButton(cut, "儲存").Click();
 
-        host.SettingsService.Received(1).SaveAsync(Arg.Is<SchemaOptions>(x => x.ExcelStyle.FontName == "標楷體"));
+        Assert.That(host.SavedOptions.Select(x => x.ExcelStyle.FontName), Is.EqualTo(new[] { "標楷體" }));
     }
 
     [Test]
@@ -268,7 +268,7 @@ public sealed class SettingsPageTests {
             Assert.That(hasErrorAfterClear, Is.True);
             Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo(ErrorText));
             Assert.That(navigation.Uri, Does.EndWith("/settings"));
-            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 
@@ -290,7 +290,7 @@ public sealed class SettingsPageTests {
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo($"「{label}」請輸入 #RRGGBB 色碼，或留空。"));
-            host.SettingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 
@@ -369,8 +369,8 @@ public sealed class SettingsPageTests {
     public void ExcelStyleTab_WhenSaveFailsValidation_ShowsMessageInAlertAndStaysOnPage() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
         const string Message = "Schema.ExcelStyle.HeaderBackgroundColor 必須是 #RRGGBB 格式的色碼，或留空表示無色：red";
-        host.SettingsService.SaveAsync(Arg.Any<SchemaOptions>())
-            .Returns(Task.FromException(new ExportValidationException(Message)));
+        host.SettingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>())
+            .Returns(Task.FromException<SchemaOptions>(new ExportValidationException(Message)));
         IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
         NavigationManager navigation = cut.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("settings");

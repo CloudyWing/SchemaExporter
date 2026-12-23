@@ -17,16 +17,20 @@ public interface ISettingsService {
     /// </summary>
     /// <returns>讀取後的 <see cref="SchemaOptions"/> 執行個體，內容可能不符合驗證規則。</returns>
     /// <remarks>
-    /// 供儲存前合併其他區段，以及讓設定頁載入目前內容後修正錯誤；正式使用設定前仍應呼叫 <see cref="LoadAsync"/>。
+    /// 供設定頁載入目前內容後修正錯誤；正式使用設定前仍應呼叫 <see cref="LoadAsync"/>。儲存請用 <see cref="UpdateAsync"/>。
     /// </remarks>
     Task<SchemaOptions> ReadAsync();
 
     /// <summary>
-    /// 非同步將 Schema 選項儲存至設定來源。
+    /// 非同步以最新的設定內容為基礎更新 Schema 選項並儲存。
     /// </summary>
-    /// <param name="options">要儲存的 <see cref="SchemaOptions"/> 執行個體。</param>
-    /// <returns>代表非同步作業的工作。</returns>
-    Task SaveAsync(SchemaOptions options);
+    /// <param name="update">接收最新讀到的 <see cref="SchemaOptions"/>，回傳要儲存的內容；擲回例外時不寫入。</param>
+    /// <returns>實際寫入的 <see cref="SchemaOptions"/>。</returns>
+    /// <remarks>
+    /// 寫入前設定來源被其他程式改動時，會重新讀取並再次呼叫 <paramref name="update"/>。
+    /// <paramref name="update"/> 可能被呼叫多次，且不一定在呼叫端的執行緒上執行，不可有副作用，也不可讀取會隨畫面變動的狀態。
+    /// </remarks>
+    Task<SchemaOptions> UpdateAsync(Func<SchemaOptions, SchemaOptions> update);
 
     /// <summary>
     /// 非同步驗證 Schema 選項的內容是否合法。

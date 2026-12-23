@@ -57,24 +57,19 @@ public sealed class JsonSettingsService : ISettingsService {
     /// <inheritdoc/>
     public async Task<SchemaOptions> ReadAsync() {
         (JsonObject root, _) = await ReadRootObjectAsync().ConfigureAwait(false);
-        // 舊版本欄位的轉換見 Migration 資料夾。
-        LegacySettingsMigration.Apply(root);
-        JsonNode? schemaNode = root[SchemaOptions.OptionsName]
-            ?? throw new InvalidOperationException("appsettings.json 缺少 Schema 設定區段。");
-
-        SchemaOptions options = schemaNode.Deserialize<SchemaOptions>(SerializerOptions)
-            ?? throw new InvalidOperationException("無法讀取 Schema 設定區段。");
-        ApplyCompatibilityDefaults(options);
-        return options;
+        return ReadSchemaOptions(root);
     }
 
     /// <inheritdoc/>
-    public async Task SaveAsync(SchemaOptions options) {
-        ArgumentNullException.ThrowIfNull(options);
-        await ValidateAsync(options).ConfigureAwait(false);
+    public async Task<SchemaOptions> UpdateAsync(Func<SchemaOptions, SchemaOptions> update) {
+        ArgumentNullException.ThrowIfNull(update);
 
         for (int attempt = 0; attempt < MaxSaveAttempts; attempt++) {
             (JsonObject root, string? sha256) = await ReadRootObjectAsync().ConfigureAwait(false);
+            // 傳給呼叫端的內容與寫入條件的雜湊來自同一次讀取，期間的外部改動會使寫入衝突。
+            SchemaOptions options = update(ReadSchemaOptions(root))
+                ?? throw new InvalidOperationException("沒有可儲存的 Schema 設定。");
+            await ValidateAsync(options).ConfigureAwait(false);
             root[SchemaOptions.OptionsName] = JsonSerializer.SerializeToNode(options, SerializerOptions)
                 ?? throw new InvalidOperationException("無法序列化 Schema 設定。");
             root[SettingsVersionName] = Math.Max(ReadSettingsVersion(root), CurrentSettingsVersion);
@@ -90,7 +85,7 @@ public sealed class JsonSettingsService : ISettingsService {
                 .ConfigureAwait(false);
 
             if (result.Status == AtomicWriteStatus.Saved) {
-                return;
+                return options;
             }
 
             if (result.Status == AtomicWriteStatus.ValidationFailed) {
@@ -120,6 +115,18 @@ public sealed class JsonSettingsService : ISettingsService {
         JsonObject root = JsonNode.Parse(ToUtf8(file.Content)) as JsonObject
             ?? throw new InvalidOperationException("appsettings.json 格式無效，根節點必須為 JSON 物件。");
         return (root, file.Sha256);
+    }
+
+    private static SchemaOptions ReadSchemaOptions(JsonObject root) {
+        // 舊版本欄位的轉換見 Migration 資料夾。
+        LegacySettingsMigration.Apply(root);
+        JsonNode? schemaNode = root[SchemaOptions.OptionsName]
+            ?? throw new InvalidOperationException("appsettings.json 缺少 Schema 設定區段。");
+
+        SchemaOptions options = schemaNode.Deserialize<SchemaOptions>(SerializerOptions)
+            ?? throw new InvalidOperationException("無法讀取 Schema 設定區段。");
+        ApplyCompatibilityDefaults(options);
+        return options;
     }
 
     // 使用者可能以文字編輯器把設定檔另存為 UTF-16，依 BOM 辨識後轉為剖析器接受的 UTF-8。

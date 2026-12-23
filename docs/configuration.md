@@ -137,14 +137,16 @@ Desktop 匯出頁上次儲存的匯出設定檔名稱。此欄位由匯出頁的
 
 ### Desktop 儲存範圍
 
-Desktop 的兩個儲存入口各自只寫入負責的欄位，儲存前會重新讀取最新的設定檔再合併，不會覆蓋另一個入口的設定：
+Desktop 的兩個儲存入口各自只寫入負責的欄位，以儲存當下的設定檔內容為基礎，不會覆蓋另一個入口的設定：
 
 | 儲存入口 | 寫入欄位 |
 | --- | --- |
-| 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`、`LastSelectedConnectionName`、`LastSelectedProfileName` |
+| 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`（`DiffSourceSnapshotPath` 除外）、`LastSelectedConnectionName`、`LastSelectedProfileName` |
 | 設定頁「儲存」 | `Connections`、`ExportProfiles`、`Redaction`、`ExcelStyle` |
 
-Desktop 儲存時只改寫 `Schema` 與 `SettingsVersion` 兩個根節點，其他根節點原樣保留。`SettingsVersion` 記錄設定格式版本（目前為 `1`），缺少時視為 `0`，不需手動加入。覆寫前的內容保存在同一資料夾的 `appsettings.backup.json`。儲存期間設定檔被其他程式修改時，會重新讀取後再寫入，連續衝突時顯示錯誤。
+Desktop 儲存時只改寫 `Schema` 與 `SettingsVersion` 兩個根節點，其他根節點原樣保留。`SettingsVersion` 記錄設定格式版本（目前為 `1`），缺少時視為 `0`，不需手動加入。覆寫前的內容保存在同一資料夾的 `appsettings.backup.json`。儲存期間設定檔被其他程式修改時，會以修改後的內容為基礎再寫入；持續被修改而無法寫入時顯示錯誤，設定檔不會被覆寫。
+
+設定頁開啟後，若 `Connections`、`ExportProfiles`、`Redaction` 或 `ExcelStyle` 被其他程式修改，按「儲存」不會寫入，見 [Desktop 操作說明](desktop.md#設定頁)。
 
 ### 向下相容
 

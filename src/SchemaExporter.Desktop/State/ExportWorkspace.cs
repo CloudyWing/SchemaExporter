@@ -515,35 +515,44 @@ internal sealed class ExportWorkspace {
         }
 
         try {
-            // 重新讀取最新設定，避免覆蓋設定頁在本頁載入後才儲存的連線與設定檔。
-            SchemaOptions latestOptions = await settingsService.ReadAsync();
-            SchemaOptions optionsToSave = new() {
-                ExportPath = OutputPath.Trim(),
-                Connections = latestOptions.Connections,
-                ExportProfiles = latestOptions.ExportProfiles,
-                Redaction = latestOptions.Redaction,
-                ExcelStyle = latestOptions.ExcelStyle,
-                ExportResultOptions = new ExportResultOptions {
-                    UseTimestamp = UseTimestamp,
-                    TimestampFormat = string.IsNullOrWhiteSpace(TimestampFormat)
-                        ? latestOptions.ExportResultOptions.TimestampFormat
-                        : TimestampFormat.Trim(),
-                    OverwriteStrategy = OverwriteStrategy,
-                    OpenOutputFolder = OpenOutputFolderAfterExport,
-                    GenerateManifest = GenerateManifest,
-                    GenerateJsonSidecar = GenerateJsonSidecar,
-                    GenerateMarkdownSidecar = GenerateMarkdownSidecar,
-                    GenerateSchemaSummary = GenerateSchemaSummary,
-                    GenerateSchemaSnapshot = GenerateSchemaSnapshot,
-                    // 基準 snapshot 只對單次匯出有意義，保留設定檔原值而不寫入畫面暫存的路徑。
-                    DiffSourceSnapshotPath = latestOptions.ExportResultOptions.DiffSourceSnapshotPath
-                },
-                LastSelectedConnectionName = SelectedConnection?.Name,
-                LastSelectedProfileName = SelectedProfile?.Name
+            // 畫面值先取出：委派可能重複執行，且不在畫面的執行緒上。
+            string outputPath = OutputPath.Trim();
+            string? connectionName = SelectedConnection?.Name;
+            string? profileName = SelectedProfile?.Name;
+            ExportResultOptions pageOptions = new() {
+                // DiffSourceSnapshotPath 刻意不複製：基準 snapshot 只對單次匯出有意義，保留設定檔原值。
+                UseTimestamp = UseTimestamp,
+                TimestampFormat = TimestampFormat?.Trim() ?? "",
+                OverwriteStrategy = OverwriteStrategy,
+                OpenOutputFolder = OpenOutputFolderAfterExport,
+                GenerateManifest = GenerateManifest,
+                GenerateJsonSidecar = GenerateJsonSidecar,
+                GenerateMarkdownSidecar = GenerateMarkdownSidecar,
+                GenerateSchemaSummary = GenerateSchemaSummary,
+                GenerateSchemaSnapshot = GenerateSchemaSnapshot
             };
 
-            await settingsService.SaveAsync(optionsToSave);
-            schemaOptions = optionsToSave;
+            // 只改匯出頁擁有的欄位，其他內容以設定檔最新值為準。
+            schemaOptions = await settingsService.UpdateAsync(latest => {
+                latest.ExportPath = outputPath;
+                latest.LastSelectedConnectionName = connectionName;
+                latest.LastSelectedProfileName = profileName;
+
+                ExportResultOptions target = latest.ExportResultOptions;
+                target.UseTimestamp = pageOptions.UseTimestamp;
+                if (pageOptions.TimestampFormat.Length > 0) {
+                    target.TimestampFormat = pageOptions.TimestampFormat;
+                }
+
+                target.OverwriteStrategy = pageOptions.OverwriteStrategy;
+                target.OpenOutputFolder = pageOptions.OpenOutputFolder;
+                target.GenerateManifest = pageOptions.GenerateManifest;
+                target.GenerateJsonSidecar = pageOptions.GenerateJsonSidecar;
+                target.GenerateMarkdownSidecar = pageOptions.GenerateMarkdownSidecar;
+                target.GenerateSchemaSummary = pageOptions.GenerateSchemaSummary;
+                target.GenerateSchemaSnapshot = pageOptions.GenerateSchemaSnapshot;
+                return latest;
+            });
             promptService.Notify(StatusKind.Success, "已將目前選項儲存為預設值。");
             return true;
         } catch (ExportValidationException ex) {

@@ -58,7 +58,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     }
 
     [Test]
-    public async Task SaveAsync_WhenUserConfigExists_WritesToLocalAppDataWithoutChangingInstallTemplate() {
+    public async Task UpdateAsync_WhenUserConfigExists_WritesToLocalAppDataWithoutChangingInstallTemplate() {
         using AppSettingsTestScope scope = new();
         string installTemplateJson = CreateLegacyAppSettingsJson();
         await File.WriteAllTextAsync(scope.InstallConfigPath, installTemplateJson);
@@ -69,7 +69,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         SchemaOptions options = await settingsService.LoadAsync();
         options.ExportPath = @"C:\User\Exports";
 
-        await settingsService.SaveAsync(options);
+        await settingsService.UpdateAsync(_ => options);
 
         SchemaOptions reloadedOptions = await settingsService.LoadAsync();
         string installTemplateAfterSave = await File.ReadAllTextAsync(scope.InstallConfigPath);
@@ -218,7 +218,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     }
 
     [Test]
-    public async Task SaveAsync_WhenExcelStyleIsCustomized_RoundTripsEveryProperty() {
+    public async Task UpdateAsync_WhenExcelStyleIsCustomized_RoundTripsEveryProperty() {
         using AppSettingsTestScope scope = new();
         Directory.CreateDirectory(scope.UserConfigDirectory);
         await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson());
@@ -244,7 +244,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
             PrimaryKeyBold = true
         };
 
-        await sut.SaveAsync(options);
+        await sut.UpdateAsync(_ => options);
 
         SchemaOptions result = await sut.ReadAsync();
         JsonNode? root = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath));
@@ -292,7 +292,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     }
 
     [Test]
-    public async Task SaveAsync_WhenExcelStyleColorIsInvalid_ThrowsAndLeavesFileUnchanged() {
+    public async Task UpdateAsync_WhenExcelStyleColorIsInvalid_ThrowsAndLeavesFileUnchanged() {
         using AppSettingsTestScope scope = new();
         Directory.CreateDirectory(scope.UserConfigDirectory);
         await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson());
@@ -301,7 +301,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         SchemaOptions options = await sut.ReadAsync();
         options.ExcelStyle.HeaderBackgroundColor = "red";
 
-        Assert.ThrowsAsync<ExportValidationException>(async () => await sut.SaveAsync(options));
+        Assert.ThrowsAsync<ExportValidationException>(async () => await sut.UpdateAsync(_ => options));
 
         byte[] after = await File.ReadAllBytesAsync(scope.UserConfigPath);
         Assert.That(after, Is.EqualTo(before));
@@ -309,7 +309,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
 
     [Test]
     [Platform(Include = "Win")]
-    public async Task SaveAsync_WhenFileWasWrittenByPreviousVersion_KeepsProtectedConnectionReadable() {
+    public async Task UpdateAsync_WhenFileWasWrittenByPreviousVersion_KeepsProtectedConnectionReadable() {
         using AppSettingsTestScope scope = new();
         Directory.CreateDirectory(scope.UserConfigDirectory);
         const string connectionString = "Server=資料庫;Database=業務;Password=密碼";
@@ -321,7 +321,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         JsonSettingsService sut = new(scope.UserConfigDirectory);
         SchemaOptions loaded = await sut.LoadAsync();
 
-        await sut.SaveAsync(loaded);
+        await sut.UpdateAsync(_ => loaded);
 
         SchemaOptions result = await sut.LoadAsync();
         using (Assert.EnterMultipleScope()) {
@@ -332,7 +332,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     }
 
     [Test]
-    public async Task SaveAsync_WhenFileHasOtherRootNodes_KeepsThemAndBacksUpPreviousContent() {
+    public async Task UpdateAsync_WhenFileHasOtherRootNodes_KeepsThemAndBacksUpPreviousContent() {
         using AppSettingsTestScope scope = new();
         JsonNode root = JsonNode.Parse(CreateLegacyAppSettingsJson())!;
         root["Logging"] = new JsonObject { ["Level"] = "偵錯" };
@@ -342,7 +342,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         SchemaOptions options = await sut.ReadAsync();
         options.ExportPath = @"C:\Changed";
 
-        await sut.SaveAsync(options);
+        await sut.UpdateAsync(_ => options);
 
         byte[] backup = await File.ReadAllBytesAsync(Path.Combine(scope.UserConfigDirectory, "appsettings.backup.json"));
         byte[] saved = await File.ReadAllBytesAsync(scope.UserConfigPath);
@@ -358,14 +358,14 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     }
 
     [Test]
-    public async Task SaveAsync_WhenFileHasByteOrderMark_ReadsItAndSavesWithoutIt() {
+    public async Task UpdateAsync_WhenFileHasByteOrderMark_ReadsItAndSavesWithoutIt() {
         using AppSettingsTestScope scope = new();
         Directory.CreateDirectory(scope.UserConfigDirectory);
         await File.WriteAllTextAsync(scope.UserConfigPath, CreateLegacyAppSettingsJson(), new UTF8Encoding(true));
         JsonSettingsService sut = new(scope.UserConfigDirectory);
         SchemaOptions options = await sut.ReadAsync();
 
-        await sut.SaveAsync(options);
+        await sut.UpdateAsync(_ => options);
 
         byte[] saved = await File.ReadAllBytesAsync(scope.UserConfigPath);
         Assert.That(saved[0], Is.EqualTo((byte)'{'));
@@ -375,7 +375,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     [TestCase("utf-16")]
     [TestCase("utf-16BE")]
     [Platform(Include = "Win")]
-    public async Task SaveAsync_WhenFileHasUnicodeByteOrderMark_KeepsContentAndBacksUpOriginalBytes(string encodingName) {
+    public async Task UpdateAsync_WhenFileHasUnicodeByteOrderMark_KeepsContentAndBacksUpOriginalBytes(string encodingName) {
         using AppSettingsTestScope scope = new();
         Directory.CreateDirectory(scope.UserConfigDirectory);
         const string connectionString = "Server=資料庫;Database=業務;Password=密碼";
@@ -393,7 +393,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         Assert.That(configuration["Schema:Connections:0:Name"], Is.EqualTo("中文連線名稱"));
         Assert.That(warnings, Is.Empty);
 
-        await sut.SaveAsync(loaded);
+        await sut.UpdateAsync(_ => loaded);
 
         SchemaOptions result = await sut.LoadAsync();
         byte[] saved = await File.ReadAllBytesAsync(scope.UserConfigPath);
@@ -409,21 +409,21 @@ public sealed class JsonSettingsServiceCompatibilityTests {
 
     [TestCase("// note\n")]
     [TestCase("/* note */")]
-    public async Task SaveAsync_WhenFileHasComments_ThrowsAndLeavesFileUnchanged(string comment) {
+    public async Task UpdateAsync_WhenFileHasComments_ThrowsAndLeavesFileUnchanged(string comment) {
         using AppSettingsTestScope scope = new();
         await WriteUserConfigAsync(scope, comment + CreateLegacyAppSettingsJson());
         byte[] before = await File.ReadAllBytesAsync(scope.UserConfigPath);
         JsonSettingsService sut = new(scope.UserConfigDirectory);
         SchemaOptions options = new() { ExportPath = @"C:\Exports" };
 
-        Assert.CatchAsync<JsonException>(async () => await sut.SaveAsync(options));
+        Assert.CatchAsync<JsonException>(async () => await sut.UpdateAsync(_ => options));
 
         byte[] after = await File.ReadAllBytesAsync(scope.UserConfigPath);
         Assert.That(after, Is.EqualTo(before));
     }
 
     [Test]
-    public async Task SaveAsync_WhenFileChangesBeforeFirstWrite_RetriesAndKeepsBothChanges() {
+    public async Task UpdateAsync_WhenFileChangesBeforeFirstWrite_RetriesAndKeepsBothChanges() {
         using AppSettingsTestScope scope = new();
         await WriteUserConfigAsync(scope, CreateLegacyAppSettingsJson());
         int writeAttempts = 0;
@@ -441,7 +441,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         SchemaOptions options = await sut.ReadAsync();
         options.ExportPath = @"C:\Changed";
 
-        await sut.SaveAsync(options);
+        await sut.UpdateAsync(_ => options);
 
         JsonNode saved = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath))!;
         using (Assert.EnterMultipleScope()) {
@@ -451,26 +451,83 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         }
     }
 
-    [Test]
-    public async Task SaveAsync_WhenFileKeepsChanging_ThrowsAfterThreeAttempts() {
+    [TestCase("ExportPath")]
+    [TestCase("LastSelectedConnectionName")]
+    public async Task UpdateAsync_WhenSchemaChangesBeforeWrite_AppliesUpdateToLatestContent(string externalField) {
         using AppSettingsTestScope scope = new();
         await WriteUserConfigAsync(scope, CreateLegacyAppSettingsJson());
         int writeAttempts = 0;
         JsonSettingsService sut = new(scope.UserConfigDirectory) {
-            BeforeWrite = () => File.AppendAllText(scope.UserConfigPath, new string(' ', ++writeAttempts))
+            BeforeWrite = () => {
+                if (writeAttempts++ > 0) {
+                    return;
+                }
+
+                JsonNode root = JsonNode.Parse(File.ReadAllText(scope.UserConfigPath))!;
+                root["Schema"]![externalField] = "external";
+                File.WriteAllText(scope.UserConfigPath, root.ToJsonString());
+            }
         };
-        SchemaOptions options = await sut.ReadAsync();
+        List<string?> seen = [];
 
-        IOException? exception = Assert.ThrowsAsync<IOException>(async () => await sut.SaveAsync(options));
+        await sut.UpdateAsync(latest => {
+            seen.Add(externalField == "ExportPath" ? latest.ExportPath : latest.LastSelectedConnectionName);
+            latest.ExportPath = @"C:\Changed";
+            return latest;
+        });
 
+        JsonNode saved = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath))!;
         using (Assert.EnterMultipleScope()) {
+            Assert.That(seen, Has.Count.EqualTo(2));
+            Assert.That(seen[1], Is.EqualTo("external"));
+            Assert.That(saved["Schema"]?["ExportPath"]?.GetValue<string>(), Is.EqualTo(@"C:\Changed"));
+            Assert.That(
+                saved["Schema"]?["LastSelectedConnectionName"]?.GetValue<string>(),
+                externalField == "ExportPath" ? Is.Not.EqualTo("external") : Is.EqualTo("external")
+            );
+        }
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenUpdateThrows_LeavesFileUnchanged() {
+        using AppSettingsTestScope scope = new();
+        await WriteUserConfigAsync(scope, CreateLegacyAppSettingsJson());
+        byte[] before = await File.ReadAllBytesAsync(scope.UserConfigPath);
+        JsonSettingsService sut = new(scope.UserConfigDirectory);
+
+        Assert.ThrowsAsync<NotSupportedException>(
+            async () => await sut.UpdateAsync(_ => throw new NotSupportedException())
+        );
+
+        byte[] after = await File.ReadAllBytesAsync(scope.UserConfigPath);
+        Assert.That(after, Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenFileKeepsChanging_ThrowsAfterThreeAttempts() {
+        using AppSettingsTestScope scope = new();
+        await WriteUserConfigAsync(scope, CreateLegacyAppSettingsJson());
+        int writeAttempts = 0;
+        string externalContent = "";
+        JsonSettingsService sut = new(scope.UserConfigDirectory) {
+            BeforeWrite = () => {
+                File.AppendAllText(scope.UserConfigPath, new string(' ', ++writeAttempts));
+                externalContent = File.ReadAllText(scope.UserConfigPath);
+            }
+        };
+
+        IOException? exception = Assert.ThrowsAsync<IOException>(async () => await sut.UpdateAsync(latest => latest));
+
+        string after = await File.ReadAllTextAsync(scope.UserConfigPath);
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(after, Is.EqualTo(externalContent));
             Assert.That(exception?.Message, Is.EqualTo("設定檔正被其他程式修改，請稍後再試一次。"));
             Assert.That(writeAttempts, Is.EqualTo(3));
         }
     }
 
     [Test]
-    public async Task SaveAsync_WhenFileIsRemovedBeforeWrite_ThrowsFileNotFound() {
+    public async Task UpdateAsync_WhenFileIsRemovedBeforeWrite_ThrowsFileNotFound() {
         using AppSettingsTestScope scope = new();
         await WriteUserConfigAsync(scope, CreateLegacyAppSettingsJson());
         JsonSettingsService sut = new(scope.UserConfigDirectory) {
@@ -478,7 +535,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         };
         SchemaOptions options = await sut.ReadAsync();
 
-        FileNotFoundException? exception = Assert.ThrowsAsync<FileNotFoundException>(async () => await sut.SaveAsync(options));
+        FileNotFoundException? exception = Assert.ThrowsAsync<FileNotFoundException>(async () => await sut.UpdateAsync(_ => options));
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(exception?.Message, Is.EqualTo("找不到 appsettings.json。"));
@@ -489,7 +546,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
     [TestCase(null, 1)]
     [TestCase("7", 7)]
     [TestCase("\"abc\"", 1)]
-    public async Task SaveAsync_WhenSettingsVersionVaries_WritesExpectedVersion(string? versionJson, int expected) {
+    public async Task UpdateAsync_WhenSettingsVersionVaries_WritesExpectedVersion(string? versionJson, int expected) {
         using AppSettingsTestScope scope = new();
         JsonNode root = JsonNode.Parse(CreateLegacyAppSettingsJson())!;
         if (versionJson is not null) {
@@ -500,7 +557,7 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         JsonSettingsService sut = new(scope.UserConfigDirectory);
         SchemaOptions options = await sut.ReadAsync();
 
-        await sut.SaveAsync(options);
+        await sut.UpdateAsync(_ => options);
 
         JsonNode saved = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath))!;
         Assert.That(saved["SettingsVersion"]?.GetValue<int>(), Is.EqualTo(expected));

@@ -17,7 +17,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(options => savedOptions = options);
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
 
@@ -122,7 +122,7 @@ public sealed class SettingsWorkspaceTests {
 
         sut.ApplyExcelStylePreset(ExcelStylePresetKind.RedOrange);
 
-        await settingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+        await settingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
     }
 
     [Test]
@@ -131,7 +131,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(loadedOptions));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(options => savedOptions = options)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(options => savedOptions = options);
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
         sut.ExcelStyle.HeaderBackgroundColor = "  #ddebf7 ";
@@ -219,7 +219,7 @@ public sealed class SettingsWorkspaceTests {
     public async Task SaveAsync_WhenValidationFails_ReturnsFalseWithMessage() {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(CreateOptions()));
-        settingsService.SaveAsync(Arg.Any<SchemaOptions>()).Returns(Task.FromException(new ExportValidationException("連線名稱不可重複。")));
+        settingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>()).Returns(Task.FromException<SchemaOptions>(new ExportValidationException("連線名稱不可重複。")));
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
 
@@ -244,7 +244,7 @@ public sealed class SettingsWorkspaceTests {
             Assert.That(sut.IsLoaded, Is.False);
             Assert.That(sut.ErrorMessage, Does.Contain("格式無效"));
             Assert.That(saved, Is.False);
-            await settingsService.DidNotReceive().SaveAsync(Arg.Any<SchemaOptions>());
+            await settingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
 
@@ -254,6 +254,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(invalidOptions));
         settingsService.LoadAsync().Returns(Task.FromException<SchemaOptions>(new ExportValidationException("連線名稱不可重複。")));
+        settingsService.StubUpdate(_ => { });
         SettingsWorkspace sut = new(settingsService, CreateProtector());
 
         await sut.LoadAsync();
@@ -273,7 +274,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(options));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(saved => savedOptions = saved)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(saved => savedOptions = saved);
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
         EditableConnection connection = sut.Connections.Single();
@@ -293,7 +294,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(WithConnectionString(CreateOptions(), "dpapi:OLD")));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(saved => savedOptions = saved)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(saved => savedOptions = saved);
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
         sut.Connections.Single().IsEncrypted = false;
@@ -308,7 +309,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(WithConnectionString(CreateOptions(), "${env:PROD_DB}")));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(saved => savedOptions = saved)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(saved => savedOptions = saved);
         SettingsWorkspace sut = new(settingsService, CreateProtector());
         await sut.LoadAsync();
         EditableConnection connection = sut.Connections.Single();
@@ -329,7 +330,7 @@ public sealed class SettingsWorkspaceTests {
         ISettingsService settingsService = Substitute.For<ISettingsService>();
         settingsService.ReadAsync().Returns(Task.FromResult(WithConnectionString(CreateOptions(), "dpapi:FOREIGN")));
         SchemaOptions? savedOptions = null;
-        settingsService.SaveAsync(Arg.Do<SchemaOptions>(saved => savedOptions = saved)).Returns(Task.CompletedTask);
+        settingsService.StubUpdate(saved => savedOptions = saved);
         SettingsWorkspace sut = new(settingsService, protector);
         await sut.LoadAsync();
         EditableConnection connection = sut.Connections.Single();
