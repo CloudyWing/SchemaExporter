@@ -122,11 +122,10 @@ public sealed class JsonSettingsService : ISettingsService {
         LegacySettingsMigration.Apply(root);
         JsonNode? schemaNode = root[SchemaOptions.OptionsName]
             ?? throw new InvalidOperationException("appsettings.json 缺少 Schema 設定區段。");
+        ApplyCompatibilityDefaults(schemaNode);
 
-        SchemaOptions options = schemaNode.Deserialize<SchemaOptions>(SerializerOptions)
+        return schemaNode.Deserialize<SchemaOptions>(SerializerOptions)
             ?? throw new InvalidOperationException("無法讀取 Schema 設定區段。");
-        ApplyCompatibilityDefaults(options);
-        return options;
     }
 
     // 使用者可能以文字編輯器把設定檔另存為 UTF-16，依 BOM 辨識後轉為剖析器接受的 UTF-8。
@@ -148,8 +147,23 @@ public sealed class JsonSettingsService : ISettingsService {
         return root[SettingsVersionName] is JsonValue value && value.TryGetValue(out long version) ? version : 0;
     }
 
-    private static void ApplyCompatibilityDefaults(SchemaOptions options) {
-        options.Redaction ??= new SchemaRedactionOptions();
-        options.ExcelStyle ??= new ExcelStyleOptions();
+    // 明設為 null 的區段視同未設定：移除後由 SchemaOptions 建構式提供預設值。
+    private static void ApplyCompatibilityDefaults(JsonNode schemaNode) {
+        if (schemaNode is not JsonObject schema) {
+            return;
+        }
+
+        string[] sectionNames = [
+            nameof(SchemaOptions.Connections),
+            nameof(SchemaOptions.ExportProfiles),
+            nameof(SchemaOptions.ExportResultOptions),
+            nameof(SchemaOptions.Redaction),
+            nameof(SchemaOptions.ExcelStyle)
+        ];
+        foreach (string name in sectionNames) {
+            if (schema[name] is null) {
+                schema.Remove(name);
+            }
+        }
     }
 }

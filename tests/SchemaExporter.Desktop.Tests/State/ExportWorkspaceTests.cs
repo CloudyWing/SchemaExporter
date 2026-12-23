@@ -116,6 +116,25 @@ public sealed class ExportWorkspaceTests {
     }
 
     [Test]
+    public async Task SaveDefaultsAsync_WhenFileSetsExportResultOptionsToNull_Saves() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        string path = Path.Combine(directory.Path, "appsettings.json");
+        await File.WriteAllTextAsync(path, """{ "Schema": { "ExportPath": "C:\\Exports" } }""");
+        ExportWorkspace sut = CreateWorkspace(new JsonSettingsService(directory.Path));
+        await sut.ReloadSettingsAsync();
+        await File.WriteAllTextAsync(path, """{ "Schema": { "ExportPath": "C:\\Exports", "ExportResultOptions": null } }""");
+        sut.GenerateManifest = true;
+
+        bool result = await sut.SaveDefaultsAsync();
+
+        SchemaOptions saved = await new JsonSettingsService(directory.Path).ReadAsync();
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(result, Is.True);
+            Assert.That(saved.ExportResultOptions.GenerateManifest, Is.True);
+        }
+    }
+
+    [Test]
     public async Task SaveDefaultsAsync_WhenLatestSettingsHaveExcelStyle_KeepsItInsteadOfResettingToDefault() {
         SchemaOptions initialOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());
         SchemaOptions latestOptions = CreateSchemaOptions(@"C:\Exports", null, null, new ExportResultOptions());

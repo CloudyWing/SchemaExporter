@@ -563,6 +563,34 @@ public sealed class JsonSettingsServiceCompatibilityTests {
         Assert.That(saved["SettingsVersion"]?.GetValue<int>(), Is.EqualTo(expected));
     }
 
+    [TestCase("Connections")]
+    [TestCase("ExportProfiles")]
+    [TestCase("ExportResultOptions")]
+    [TestCase("Redaction")]
+    [TestCase("ExcelStyle")]
+    public async Task UpdateAsync_WhenSectionIsNull_ReadsDefaultAndWritesIt(string sectionName) {
+        using AppSettingsTestScope scope = new();
+        JsonObject schema = new() {
+            ["ExportPath"] = @"C:\Exports",
+            [sectionName] = null
+        };
+        await WriteUserConfigAsync(scope, new JsonObject { ["Schema"] = schema }.ToJsonString());
+        JsonSettingsService sut = new(scope.UserConfigDirectory);
+
+        SchemaOptions loaded = await sut.LoadAsync();
+        await sut.UpdateAsync(latest => latest);
+
+        JsonNode saved = JsonNode.Parse(await File.ReadAllTextAsync(scope.UserConfigPath))!;
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(loaded.Connections, Is.Empty);
+            Assert.That(loaded.ExportProfiles, Is.Empty);
+            Assert.That(loaded.ExportResultOptions, Is.Not.Null);
+            Assert.That(loaded.Redaction, Is.Not.Null);
+            Assert.That(loaded.ExcelStyle, Is.Not.Null);
+            Assert.That(saved["Schema"]?[sectionName], Is.Not.Null);
+        }
+    }
+
     private static async Task WriteUserConfigAsync(AppSettingsTestScope scope, string json) {
         Directory.CreateDirectory(scope.UserConfigDirectory);
         await File.WriteAllTextAsync(scope.UserConfigPath, json);

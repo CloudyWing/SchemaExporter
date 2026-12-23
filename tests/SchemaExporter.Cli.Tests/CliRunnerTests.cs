@@ -557,6 +557,23 @@ public sealed class CliRunnerTests {
     }
 
     [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenExportResultOptionsIsNull_ExportsWithDefaults() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings(null);
+        JsonNode root = JsonNode.Parse(await File.ReadAllTextAsync(AppPaths.UserConfigFile))!;
+        root["Schema"]!["ExportResultOptions"] = null;
+        await File.WriteAllTextAsync(AppPaths.UserConfigFile, root.ToJsonString());
+
+        (int exitCode, _, string error) = await RunExportAsync(scope);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success), error);
+            Assert.That(Directory.GetFiles(scope.OutputDirectory, "*.xlsx"), Is.Not.Empty);
+        }
+    }
+
+    [Test]
     public async Task RunAsync_WhenHelpIsRequested_DoesNotMentionStyleOptions() {
         CliRunner sut = CreateRunner();
 
