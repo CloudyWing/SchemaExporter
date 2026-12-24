@@ -380,6 +380,64 @@ public sealed class SchemaExportOrchestratorTests {
         }
     }
 
+    [Test]
+    public void ExportAsync_WhenExistingWorkbookIsLocked_KeepsItAndReportsOutputError() {
+        using TempDirectoryScope directory = new();
+        IDatabaseSchemaProviderFactory providerFactory = Substitute.For<IDatabaseSchemaProviderFactory>();
+        SchemaExportOrchestrator sut = CreateSubject(providerFactory);
+        SchemaConnection connection = CreateConnection();
+        SetupProviderFactory(providerFactory, connection, SchemaTestData.CreateSchemaExport());
+        string outputPath = WriteExistingWorkbook(directory, connection);
+
+        ExportOutputException? exception;
+        using (new FileStream(outputPath, FileMode.Open, FileAccess.Read, FileShare.None)) {
+            exception = Assert.ThrowsAsync<ExportOutputException>(async () => await sut.ExportAsync(
+                connection, directory.Path, CreateProfile(), new ExportResultOptions { OverwriteStrategy = OverwriteStrategy.Overwrite }
+            ));
+        }
+
+        Assert.That(exception?.Message, Is.EqualTo($"無法寫入輸出檔案：{outputPath}"));
+        Assert.That(File.ReadAllText(outputPath), Is.EqualTo("existing output"));
+        Assert.That(Directory.GetFiles(directory.Path), Is.EqualTo(new[] { outputPath }));
+    }
+
+    [Test]
+    public void ExportAsync_WhenCanceledWhileWritingWorkbook_KeepsExistingWorkbook() {
+        using TempDirectoryScope directory = new();
+        using CancellationTokenSource cancellation = new();
+        IDatabaseSchemaProviderFactory providerFactory = Substitute.For<IDatabaseSchemaProviderFactory>();
+        SchemaExportOrchestrator sut = CreateSubject(providerFactory);
+        SchemaConnection connection = CreateConnection();
+        SetupProviderFactory(providerFactory, connection, SchemaTestData.CreateSchemaExport());
+        string outputPath = WriteExistingWorkbook(directory, connection);
+        IProgress<ExportProgress> progress = Substitute.For<IProgress<ExportProgress>>();
+        progress
+            .When(x => x.Report(Arg.Is<ExportProgress>(p => p.Message == "正在寫入 Excel 檔案...")))
+            .Do(_ => cancellation.Cancel());
+
+        Assert.That(
+            async () => await sut.ExportAsync(
+                connection, directory.Path, CreateProfile(),
+                new ExportResultOptions { OverwriteStrategy = OverwriteStrategy.Overwrite },
+                progress, cancellation.Token
+            ),
+            Throws.InstanceOf<OperationCanceledException>()
+        );
+
+        Assert.That(File.ReadAllText(outputPath), Is.EqualTo("existing output"));
+        Assert.That(Directory.GetFiles(directory.Path), Is.EqualTo(new[] { outputPath }));
+    }
+
+    private static string WriteExistingWorkbook(TempDirectoryScope directory, SchemaConnection connection) {
+        string outputPath = Path.Combine(
+            directory.Path,
+            $"TableSchema_{connection.Name}{SpreadsheetManager.CreateDocument().FileNameExtension}"
+        );
+        File.WriteAllText(outputPath, "existing output");
+
+        return outputPath;
+    }
+
     private static void SetupProviderFactory(
         IDatabaseSchemaProviderFactory providerFactory,
         SchemaConnection connection,

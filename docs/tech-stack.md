@@ -21,122 +21,23 @@
 
 ### 概念
 
-Velopack 是一個 Windows 應用程式打包與自動更新框架，用來取代 Squirrel.Windows。它負責：
+Velopack 是一個 Windows 應用程式打包與自動更新框架，用來取代 Squirrel.Windows。它負責建立安裝檔、檢查與下載新版本，以及套用更新後重新啟動。
 
-- 建立可安裝的 `.exe` 安裝檔。
-- 在應用程式啟動時檢查並下載新版本。
-- 在不中斷使用者操作的情況下更新並重啟。
+### 本專案的接法
 
-### 初始化（必要步驟）
+Desktop 透過 `CloudyWing.DesktopKit.Updates` 使用 Velopack，不直接參照 Velopack 套件。CLI 主程式不參照 Velopack。
 
-Desktop 主程式 `src/SchemaExporter.Desktop/App.xaml.cs` 建構式的**第一行**必須呼叫 `VelopackApp.Build().Run()`。這行程式碼處理安裝器、解除安裝器與更新鉤子事件，若未放在進入點最前端，更新流程會無法正確執行。CLI 主程式不參照 Velopack，也不呼叫此方法。
+| 項目 | 作法 |
+| --- | --- |
+| 安裝與解除安裝掛鉤 | `App` 建構式呼叫 `DesktopApp.Attach`，掛鉤在任何 UI 初始化之前執行。 |
+| 更新來源 | `Hosting/DesktopServiceCollectionExtensions.cs` 以 `AddDesktopKitUpdates` 指定本專案的 GitHub Release，不含預發布版。 |
+| 啟動時檢查 | `StartUpdateServiceOnStartup = true`，在背景檢查並下載。 |
+| 套用時機 | 只在使用者按下「套用並重新啟動」時套用，`ApplyUpdateOnExit = false`。 |
+| 匯出中不可套用 | `AddDesktopKitBusyUpdateApplyGate` 依忙碌協調器判定。 |
+| 偏好 | 自動檢查與下載模式由 `FileUpdatePreferenceStore` 寫入 `updates.json`。 |
+| 畫面 | 標題列的 `UpdateReadyIndicator` 與設定頁的 `UpdateSettingsPanel`。 |
 
-```csharp
-// App.xaml.cs
-public App() {
-    VelopackApp.Build().Run();
-}
-```
-
-### 更新來源設定
-
-本專案使用 GitHub Releases 作為更新來源。`VelopackUpdateService` 在建構時建立 `UpdateManager`：
-
-```csharp
-updateManager = new UpdateManager(
-    new GithubSource(GitHubRepository, accessToken: null, prerelease: false)
-);
-```
-
-- `GitHubRepository`：格式為 `https://github.com/Owner/Repo`。
-- `prerelease: false`：僅提供正式版更新，忽略預發布標籤。
-- `accessToken`：公開儲存庫不需要，私有儲存庫需要填入 PAT。
-
-### 更新生命週期
-
-更新分三個步驟，分別對應 `IUpdateService` 的三個方法：
-
-#### 1. 檢查是否有新版本
-
-```csharp
-UpdateInfo? update = await updateService.CheckForUpdatesAsync();
-if (update is null) return; // null 表示目前已是最新版，或不是安裝版執行
-```
-
-`updateManager.IsInstalled` 為 `false` 時（開發階段直接從 IDE 執行），`CheckForUpdatesAsync` 直接回傳 `null` 並記錄日誌，不會拋出例外。
-
-#### 2. 下載更新包
-
-```csharp
-await updateService.DownloadUpdateAsync(
-    update,
-    new Progress<int>(percent => SetStatus($"正在下載更新... {percent}%"))
-);
-```
-
-下載在背景非同步進行，`IProgress<int>` 傳入下載百分比讓 UI 能即時顯示進度。`Progress<T>` 在建立時擷取 Blazor Renderer 的同步內容，回報會投遞回 Renderer 執行緒；`SetStatus` 更新狀態後觸發 `Changed` 事件，由 Razor Component 以 `InvokeAsync(StateHasChanged)` 重新繪製。
-
-#### 3. 套用並重啟
-
-```csharp
-updateService.ApplyUpdateAndRestart(update);
-```
-
-這個呼叫不會 `return`，應用程式會直接關閉並由新版重啟，因此後續程式碼不會被執行。
-
-### 完整更新流程（UpdateWorkspace.cs）
-
-`MainLayout.razor` 首次繪製後在背景呼叫 `UpdateWorkspace.CheckForUpdatesAsync()`，不阻擋畫面顯示。每次執行只檢查一次，確認與完成通知透過 `IPromptService` 以 MudDialog 顯示：
-
-```csharp
-public async Task CheckForUpdatesAsync() {
-    if (Interlocked.Exchange(ref hasChecked, 1) == 1) {
-        return;
-    }
-
-    try {
-        UpdateInfo? update = await updateService.CheckForUpdatesAsync();
-        if (update is null) {
-            return;
-        }
-
-        // 詢問期間 WebView 重建時，對話框隨之消失並視同選擇「稍後」，不下載更新。
-        bool accepted = await promptService.ConfirmAsync(
-            "有可用更新",
-            $"偵測到新版本 {update.TargetFullRelease.Version}，是否立即下載並重新啟動套用更新？",
-            "立即更新",
-            "稍後"
-        );
-        if (!accepted) {
-            SetStatus($"有可用更新：{update.TargetFullRelease.Version}，下次啟動時會再次提示。");
-            return;
-        }
-
-        // 確保尚未啟動過新版的使用者，在更新前先將安裝目錄設定遷移至使用者目錄。
-        AppPaths.EnsureUserConfigExistsIfInstallConfigExists();
-
-        await updateService.DownloadUpdateAsync(
-            update,
-            new Progress<int>(percent => SetStatus($"正在下載更新... {percent}%"))
-        );
-
-        bool acknowledged = await promptService.ShowMessageAsync(
-            "準備更新",
-            "更新已下載完成，應用程式將重新啟動以套用新版本。"
-        );
-        if (!acknowledged) {
-            // 使用者按 ESC，或對話框因 WebView 重建而消失時不重新啟動，更新留待下次啟動再提示。
-            SetStatus($"更新 {update.TargetFullRelease.Version} 已下載，尚未套用，下次啟動時會再次提示。");
-            return;
-        }
-
-        updateService.ApplyUpdateAndRestart(update);
-    } catch (Exception ex) {
-        // 更新檢查是背景輔助功能，網路或安裝狀態異常都不應影響匯出操作。
-        SetStatus($"更新檢查未完成：{ex.Message}");
-    }
-}
-```
+套件行為的細節見 [DesktopKit 的軟體更新說明](https://github.com/CloudyWing/DesktopKit/blob/v0.3.0/docs/articles/updates.md)。
 
 ### 打包與發布
 
@@ -163,13 +64,17 @@ vpk pack \
   --packId CloudyWing.SchemaExporter \
   --packVersion 1.0.0 \
   --packDir artifacts/stage/ \
-  --mainExe CloudyWing.SchemaExporter.exe
+  --mainExe CloudyWing.SchemaExporter.exe \
+  --runtime win-x64 \
+  --skipVeloAppCheck
 
 # 上傳至 GitHub Releases（搭配 MinVer 版號）
 vpk upload github \
   --repoUrl https://github.com/Owner/SchemaExporter \
   --token $GITHUB_TOKEN
 ```
+
+`VelopackApp.Run()` 位於 DesktopKit 的組件內，`vpk pack` 對主程式入口組件的靜態檢查找不到它，因此需要 `--skipVeloAppCheck`。
 
 實際的 Release workflow（`.github/workflows/release.yml`）以 `velopack-pack` action 完成相同步驟，另外將 CLI 發布結果壓縮為 `CloudyWing.SchemaExporter.Cli-<tag>-win-x64.zip` 一併上傳至 GitHub Release。
 
@@ -181,7 +86,7 @@ vpk upload github \
 
 Blazor Hybrid 讓 Razor Component 在原生桌面應用程式內執行，畫面由內嵌的 WebView 呈現。元件直接在 .NET 處理序中執行，不經過 WebAssembly，也不需要本機 HTTP 伺服器，元件可以直接注入並呼叫一般的 .NET 服務。
 
-本專案的 Desktop 主程式（`src/SchemaExporter.Desktop/`）以 WPF 視窗承載 `BlazorWebView`，套件為 `Microsoft.AspNetCore.Components.WebView.Wpf`，底層使用 WebView2 呈現畫面。
+本專案的 Desktop 主程式（`src/SchemaExporter.Desktop/`）以 WPF 視窗承載 `BlazorWebView`，由 `CloudyWing.DesktopKit.Hosting` 組裝啟動流程，底層使用 WebView2 呈現畫面。
 
 ### 專案設定
 
@@ -199,8 +104,9 @@ Desktop 專案使用 `Microsoft.NET.Sdk.Razor` SDK，並同時啟用 WPF：
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.120" />
-    <PackageReference Include="MudBlazor" Version="9.11.0" />
+    <PackageReference Include="CloudyWing.DesktopKit.Hosting" Version="0.3.0" />
+    <PackageReference Include="CloudyWing.DesktopKit.Updates.MudBlazor" Version="0.3.0" />
+    <PackageReference Include="MudBlazor" Version="9.16.0" />
   </ItemGroup>
 </Project>
 ```
@@ -211,74 +117,21 @@ Desktop 專案使用 `Microsoft.NET.Sdk.Razor` SDK，並同時啟用 WPF：
 
 ### WPF 主視窗承載 BlazorWebView
 
-`MainWindow.xaml` 只放一個 `Grid`（`WebViewHost`），`BlazorWebView` 在 `MainWindow.xaml.cs` 以程式碼建立後加入，以 `wwwroot\index.html` 為 host page，並把根元件 `App` 掛到 `#app`。控制項不在 XAML 宣告，白屏防護需要時才能建立新的控制項取代舊的：
+`App` 建構式呼叫 `DesktopApp.Attach`，傳入 `Hosting/DesktopAppOptionsFactory.cs` 建立的 `DesktopAppOptions`，主視窗、`BlazorWebView`、單一執行個體、視窗位置與 Generic Host 由 DesktopKit 建立。服務註冊集中在 `Hosting/DesktopServiceCollectionExtensions.cs`。開發人員工具只在 DEBUG 組態啟用。
 
-```csharp
-BlazorWebView view = new() {
-    HostPage = @"wwwroot\index.html",
-    Services = serviceProvider
-};
-view.RootComponents.Add(new RootComponent {
-    Selector = "#app",
-    ComponentType = typeof(Components.App)
-});
-```
-
-`App.xaml.cs` 建立 DI 容器時註冊 `AddWpfBlazorWebView()`，`MainWindow` 再把同一個 `IServiceProvider` 指定給 `BlazorWebView.Services`，Razor Component 才能以 `@inject` 取得服務。開發者工具只在 DEBUG 組態註冊：
-
-```csharp
-services.AddWpfBlazorWebView();
-#if DEBUG
-services.AddBlazorWebViewDeveloperTools();
-#endif
-```
+使用者資料目錄指向 `%LocalAppData%\SchemaExporter`，與 CLI 讀取的設定檔相同，WebView2 使用者資料夾為其下的 `webview2`。環境變數 `DESKTOPKIT_USER_DATA_DIRECTORY` 為完整路徑時改用該目錄，供 UI 測試使用；此時單一執行個體名稱與正式安裝分開，不執行安裝掛鉤，更新引擎不連網。
 
 ### 白屏防護
 
-.NET 10 的 WPF `BlazorWebView` 內部固定使用 `WebView2CompositionControl`，以 `GraphicsItemD3DImage` 擷取 WebView2 畫面再寫進 `D3DImage`。D3D 裝置遺失（鎖定畫面、螢幕休眠、遠端桌面、顯示設定變更或顯示卡驅動重設）後，擷取用的 back buffer 不會重建，WPF 只剩白底。此時 WebView2 子程序仍在執行，不會觸發 `CoreWebView2.ProcessFailed`。
-
-`Hosting/` 下的類別以公開 API 處理這個問題，條件與 AiAccountManager 一致：
-
-| 類別 | 職責 |
-| --- | --- |
-| `WebViewRecoveryCoordinator` | 訂閱 `SystemEvents.SessionSwitch`（解除鎖定）、`PowerModeChanged`（喚醒）與 `DisplaySettingsChanged`，以 `Dispatcher.BeginInvoke` 切回 UI 執行緒排程重建；視窗關閉時取消訂閱。 |
-| `WebViewRebuildScheduler` | 延遲 3 秒並以最後一次觸發重新計時；`ExportWorkspace.IsExporting` 為 true 時延後到匯出結束。持有重建中旗標，重建期間的觸發記為待處理，重建結束後才重新排程。 |
-| `WebViewReleaser` | 以 5 秒逾時等待舊控制項釋放，逾時或失敗時改為強制釋放，最後一律移除舊控制項。 |
-| `WebViewRoute` | 判定重建前擷取到的路由能否還原。 |
-| `WebViewRouteRestorer` | 在期限內重試把新控制項導回原本的路由，同一次還原只導覽一次。 |
-| `WebViewExceptionPolicy` | 判定 `DispatcherUnhandledException` 是否為 WebView2 圖形管線的已知例外（WebView2Feedback #5792）。 |
-| `WebViewRecoveryLog` | 記錄觸發、延後、重建各步驟的結果與被攔下的例外。 |
-
-`MainWindow.RebuildWebViewAsync` 依下列順序重建：
-
-1. 透過舊控制項的 `TryDispatchAsync` 讀取 `NavigationManager` 目前的相對路徑（含 query string），最多等 1 秒。取不到或為首頁時，重建後停在首頁。
-2. 建立新的 `BlazorWebView` 加入 `WebViewHost`，疊在舊控制項上方，再把舊控制項設為 `Collapsed`。畫面不會出現空檔。
-3. 以 5 秒逾時等待舊控制項的 `DisposeAsync()`。`BlazorWebView.DisposeAsync()` 在實機上常常不會完成，此時以 `VisualTreeHelper` 找出內部的 `WebView2CompositionControl` 直接呼叫 `Dispose()`，避免每次重建殘留一個 renderer 程序。
-4. 從 `WebViewHost` 移除舊控制項。
-5. 新控制項初始化完成後以 `NavigationManager.NavigateTo` 導回原本的路由。`TryDispatchAsync` 會等待 renderer 的前置工作，renderer 卡住時可能不會完成，因此整個還原以單一 10 秒期限計算，每次派送最多等 1 秒，間隔 100 毫秒重試，最多 50 次。逾時後才執行到的派送會先確認還原尚未結束、控制項仍是目前的控制項，同一次還原只導覽一次。
-
-重建中旗標涵蓋上述全部步驟，在 `finally` 解除。`ExportWorkspace` 等 State 類別以 Singleton 註冊，重建後畫面狀態不會遺失；元件自己的區域狀態會重設。
-
-未處理例外只在下列條件全部成立時才標記為已處理，並排程一次重建：
-
-- 例外本身或 `InnerException` 鏈中有 `ArgumentException` 或 `COMException`，且鏈中沒有 `FileNotFoundException`、`FileLoadException`、`TypeLoadException`、`BadImageFormatException`。組件載入失敗一律讓程式照常結束。
-- 該例外的堆疊略過 `System.Runtime.InteropServices.Marshal` 的 frame 後，第一個 frame 的最外層宣告型別是 `Microsoft.Web.WebView2.Wpf.GraphicsItemD3DImage` 或 `Microsoft.Web.WebView2.Wpf.Direct3DHelper`。
-- 畫面已經成功渲染過一次（`CoreWebView2.NavigationCompleted` 的 `IsSuccess` 為 true）。
-- 60 秒內攔下的次數未超過 3 次。
-
-記錄檔位於 `%LocalAppData%\SchemaExporter\logs\webview-recovery.log`，每行一筆 UTC 時間與事件，超過 1 MB 時改名為 `webview-recovery.log.1`。DEBUG 組態可在視窗內按 Ctrl+Shift+F12 手動觸發重建。
-
-拔除外接螢幕時 `WebView2CompositionControl` 可能在原生層卡住（WebView2Feedback #5774），這種情況 UI 執行緒無法執行重建，不在防護範圍內。上游修正後即可移除 `Hosting/` 下的白屏防護。
+WebView2 在工作階段解鎖、睡眠喚醒、顯示設定變更或處理序失敗後畫面可能變成空白。重建 WebView、還原路由與處理已知的圖形例外由 DesktopKit 的 `BlazorWebViewHost` 負責，重建無效時由 `DesktopApp` 重新啟動程式。觸發來源與行為見 [DesktopKit 的 WPF 宿主說明](https://github.com/CloudyWing/DesktopKit/blob/v0.3.0/docs/articles/wpf-host.md)。
 
 ### Razor Component 結構
 
 | 檔案 | 說明 |
 | --- | --- |
-| `Components/App.razor` | 根元件：MudBlazor 主題與 Provider、跟隨 Windows 淺色／深色模式，以及 Router（預設版面為 `MainLayout`）。 |
-| `Components/PromptBridge.razor` | 不繪製畫面的元件，放在 `App.razor` 的 MudBlazor Provider 之後；初始化時向 `PromptService` 登錄，把提示轉成 Snackbar 或 `PromptDialog`。 |
-| `Components/PromptDialog.razor` | `PromptBridge` 使用的 MudDialog，顯示標題、訊息，以及「確定」或確認與取消按鈕。 |
-| `Components/Layout/MainLayout.razor` | 共用版面（`MudLayout`、AppBar 與可收合的 Drawer）；首次繪製後在背景觸發更新檢查。 |
-| `Components/Layout/NavMenu.razor` | 導覽選單；匯出期間停用設定頁。 |
+| `Components/App.razor` | 根元件：以 DesktopKit 的 `DesktopKitThemeProvider` 套用主題、`AppShell` 提供提示，以及 Router（預設版面為 `MainLayout`）。 |
+| `Components/AppTheme.cs` | MudBlazor 色盤。 |
+| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列與導覽；匯出期間停用設定頁並隱藏更新提示。 |
 | `Components/Pages/Export.razor` | 匯出頁（`/`），包含連線、匯出設定檔、進階選項與診斷資訊。 |
 | `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。 |
 
@@ -286,16 +139,14 @@ services.AddBlazorWebViewDeveloperTools();
 
 介面使用 MudBlazor 元件（`MudSelect`、`MudTextField`、`MudExpansionPanel`、`MudTabs`、`MudTable` 等），與 CloudyWing 的另一個桌面工具 AiAccountManager 採用相同的套件與配色，讓同系列工具外觀一致：
 
-- `App.razor` 以 `MudThemeProvider` 套用自訂 `MudTheme`。淺色主色為紅色 `#dc2626`，深色主色為橘色 `#fb923c`，背景、表面與文字色也沿用 AiAccountManager。
-- 另外補上 `AppbarText`。MudBlazor 預設 AppBar 文字為白色，白底 AppBar 上看不到標題。
-- 主題模式（跟隨系統、淺色、深色）由 `State/ThemePreference` 保存在 `%LocalAppData%\SchemaExporter\desktop.json`，在設定頁的「外觀」區塊切換後立即套用並儲存，不經過設定頁的「儲存」。主題只影響 Desktop，因此不放進與 CLI 共用的 `appsettings.json`。
-- 「跟隨系統」時，以 `GetSystemDarkModeAsync` 取得 Windows 目前的模式，並以 `WatchSystemDarkModeAsync` 在系統切換時即時更新。
-- `App.xaml.cs` 註冊 `AddMudServices()`；`wwwroot/index.html` 載入 `_content/MudBlazor/MudBlazor.min.css` 與 `MudBlazor.min.js`，都是隨套件打包的本機資源，不連外部 CDN。
-- `wwwroot/css/app.css` 只放版面輔助樣式（`content-card`、`page-stack` 等），命名沿用 AiAccountManager。
+- `Components/AppTheme.cs` 定義色盤。淺色主色為紅色 `#dc2626`，深色主色為橘色 `#fb923c`。
+- 主題模式（跟隨系統、淺色、深色）由 DesktopKit 的 `ThemeService` 管理，`FileThemePreferenceStore` 保存在 `%LocalAppData%\SchemaExporter\theme.json`。主題只影響 Desktop，因此不放進與 CLI 共用的 `appsettings.json`。
+- `wwwroot/index.html` 依序載入 `MudBlazor.min.css`、DesktopKit 的 `desktopkit.css` 與 `css/app.css`，都是隨套件打包的本機資源，不連外部 CDN。
+- `wwwroot/css/app.css` 只放本專案頁面的版面樣式（`field-with-actions`、`option-grid` 等），`content-card` 與 `page-stack` 等共用樣式由 `desktopkit.css` 提供。
 
 ### State 類別與 Changed 事件
 
-畫面狀態與流程協調放在 `State/` 下的 `ExportWorkspace`、`SettingsWorkspace` 與 `UpdateWorkspace`。這些類別不依賴 WPF 型別，也不依賴 Razor，以 Singleton 註冊，可以直接在 `SchemaExporter.Desktop.Tests` 中測試。
+畫面狀態與流程協調放在 `State/` 下的 `ExportWorkspace` 與 `SettingsWorkspace`。這些類別不依賴 WPF 型別，也不依賴 Razor，以 Singleton 註冊，可以直接在 `SchemaExporter.Desktop.Tests` 中測試。
 
 State 類別的公開方法由 Razor 事件在 Renderer 執行緒呼叫，內部 `await` 不加 `ConfigureAwait(false)`，讓後續的狀態變更都回到 Renderer 執行緒，避免繪製途中讀到另一個執行緒寫到一半的狀態。這與 Core、Infrastructure 等 Library 層一律加 `ConfigureAwait(false)` 的規則不同。
 
@@ -327,34 +178,15 @@ State 類別的公開方法由 Razor 事件在 Renderer 執行緒呼叫，內部
 
 ### 畫面內提示與檔案選擇對話框
 
-WebView 內的頁面不直接呼叫 WPF API。畫面內提示與檔案選擇透過介面注入：
+WebView 內的頁面不直接呼叫 WPF API。Snackbar 與確認、訊息對話框使用 DesktopKit 的提示服務，選擇資料夾與檔案使用 DesktopKit 的檔案選擇服務。WebView 重建時，等待中的對話框隨之消失。
 
-| 介面 | 實作 | 用途 |
-| --- | --- | --- |
-| `IPromptService` | `PromptService`（Singleton）與 `PromptBridge`（每個 BlazorWebView 一份） | 以 MudBlazor 顯示提示。`Notify` 顯示 Snackbar，`ShowMessageAsync` 顯示只有「確定」的 MudDialog，`ConfirmAsync` 顯示有確認與取消的 MudDialog。 |
-| `IFileDialogService` | `WpfFileDialogService` | 以 WPF `OpenFolderDialog` / `OpenFileDialog` 選擇資料夾與檔案。 |
+匯出錯誤的對話框在匯出結束後才發出且不等待關閉。連線與輸出錯誤的完整訊息仍保留在匯出頁的狀態區；未預期錯誤在狀態區只顯示概括訊息，例外內容顯示在對話框中。
 
-Singleton 的 State 類別無法直接使用 BlazorWebView 範圍內的 MudBlazor 服務。`PromptBridge` 在元件初始化時向 `PromptService` 登錄、釋放時登出，`PromptService` 把提示轉給最後登錄的 `PromptBridge`。
-
-WebView 重建時，舊 WebView 上等待中的對話框會隨之消失，`ShowMessageAsync` 與 `ConfirmAsync` 回傳 `false`。更新確認視同選擇「稍後」，更新完成通知不會重新啟動應用程式。沒有可用的 WebView 時，Snackbar 會被丟棄，對話框同樣回傳 `false`。
-
-匯出錯誤的對話框在匯出結束後才發出且不等待關閉，因此對話框不會延後 WebView 重建。連線與輸出錯誤的完整訊息仍保留在匯出頁的狀態區；未預期錯誤在狀態區只顯示概括訊息，例外內容顯示在對話框中。
-
-State 類別的延續已回到 Renderer 執行緒（在 BlazorWebView 中即 WPF UI 執行緒），`WpfFileDialogService` 仍透過 `Application.Current.Dispatcher.Invoke` 開啟對話框並以主視窗為擁有者，作為從背景執行緒呼叫時的防護；應用程式已結束、`Application.Current` 為 `null` 時則略過對話框。
-
-應用程式啟動流程（讀取設定、建立並顯示主視窗）失敗時沒有 Blazor 畫面可用，維持以 `MessageBox.Show` 顯示。
+應用程式啟動失敗時沒有 Blazor 畫面可用，由 DesktopKit 以原生訊息方塊提示。設定檔無法建立或讀取時訊息包含原因，其他失敗只顯示概括訊息，例外內容寫入記錄檔。
 
 ### 外部網址封鎖
 
-介面只顯示本機打包的資源。`MainWindow` 處理 `BlazorWebView.UrlLoading`，凡是不在 WebView 內開啟的網址都改為 `CancelLoad`，不在 WebView 內開啟，也不交給外部瀏覽器：
-
-```csharp
-private static void HandleUrlLoading(object? sender, UrlLoadingEventArgs e) {
-    if (e.UrlLoadingStrategy != UrlLoadingStrategy.OpenInWebView) {
-        e.UrlLoadingStrategy = UrlLoadingStrategy.CancelLoad;
-    }
-}
-```
+介面只顯示本機打包的資源。`DesktopAppOptionsFactory` 將 `ExternalLinks` 設為 `ExternalLinkMode.Cancel`，外部網址不在 WebView 內開啟，也不交給瀏覽器。
 
 ### 為何不使用本機 Web 伺服器
 
@@ -362,7 +194,7 @@ Blazor Server 或 ASP.NET Core 自架的方式需要在本機開啟 HTTP 連接�
 
 ### 啟動引數
 
-Desktop EXE 只提供 GUI。若帶任何命令列引數啟動，`App.OnStartup` 會直接以結束代碼 `1` 結束，不開啟視窗，避免舊版以 Desktop EXE 執行 CLI 的排程或 Agent Skill 開出無人操作的視窗。CLI 請改用 `tools\CloudyWing.SchemaExporter.Cli.exe`，詳見 [CLI Console 主程式](#cli-console-主程式)。
+Desktop EXE 只提供 GUI。`Hosting/StartupArguments.cs` 只放行 `--start-minimized` 與 DesktopKit 重新啟動時傳遞的 `--desktopkit-restart-after=`、`--desktopkit-restart-trigger=`。帶其他引數啟動時，`App.OnStartup` 直接以結束代碼 `1` 結束，不開啟視窗，避免舊版以 Desktop EXE 執行 CLI 的排程或 Agent Skill 開出無人操作的視窗。CLI 請改用 `tools\CloudyWing.SchemaExporter.Cli.exe`，詳見 [CLI Console 主程式](#cli-console-主程式)。
 
 ---
 
@@ -381,7 +213,7 @@ CloudyWing.SpreadsheetExporter 是一個建構式 Excel 匯出函式庫，以宣
 
 ### 初始化（SpreadsheetExporterBootstrapper）
 
-`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的 `App.OnStartup` 與 CLI 的 `Program.cs` 啟動時各呼叫一次，只設定 renderer 與函式庫的全域預設樣式。全域預設樣式採用 `ExcelStyleOptions` 的預設值（「紅橘」樣式），作為儲存格未明確指定樣式時的後援：
+`SpreadsheetExporterBootstrapper.Configure()` 在 Desktop 的啟動流程（`DesktopAppOptionsFactory` 的 `OnBeforeServices`）與 CLI 的 `Program.cs` 各呼叫一次，只設定 renderer 與函式庫的全域預設樣式。全域預設樣式採用 `ExcelStyleOptions` 的預設值（「紅橘」樣式），作為儲存格未明確指定樣式時的後援：
 
 ```csharp
 SpreadsheetManager.SetRenderer(static () => new ExcelRenderer());
@@ -402,7 +234,7 @@ SheetDefinition sheet = document.CreateSheet("TableName");
 sheet.SetColumnWidth(0, 40D)  // 欄位名稱
      .SetColumnWidth(1, 15D)  // 欄位型別
      .SetColumnWidth(2, 15D)  // 預設值
-     .SetColumnWidth(3, 10D); // 是否允許 Null
+     .SetColumnWidth(3, 15D); // 是否允許 Null
 ```
 
 `SetColumnWidth` 回傳 `this`，支援鏈式串接。
@@ -413,27 +245,29 @@ sheet.SetColumnWidth(0, 40D)  // 欄位名稱
 GridTemplate headerTemplate = new();
 
 headerTemplate
-    .CreateRow()
+    .CreateRow(CalculateInfoRowHeight(styles, firstRowCells))
         .CreateCell("Schema：",             cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.SchemaName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.SchemaName, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("物件名稱：",           cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectName, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.ObjectName, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell(cell => {
             cell.ValueGenerator = static (_, _) => "回到資料表清單";
             cell.HyperlinkGenerator = static (_, _) => new WorkbookHyperlink("資料表清單", "A1");
         }, cellStyle: styles.InfoLink)
-    .CreateRow(Constants.AutoFitRowHeight)
+    .CreateRow(CalculateInfoRowHeight(styles, secondRowCells))
         .CreateCell("類型：",               cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectType, colSpan: 2, cellStyle: styles.InfoValue)
+        .CreateCell(databaseObject.ObjectType, columnSpan: 2, cellStyle: styles.InfoValue)
         .CreateCell("資料表描述：",         cellStyle: styles.InfoLabel)
-        .CreateCell(databaseObject.ObjectDescription ?? "", colSpan: 3, cellStyle: styles.InfoValue);
+        .CreateCell(databaseObject.ObjectDescription ?? "", columnSpan: 3, cellStyle: styles.InfoValue);
 
 sheet.AddTemplate(headerTemplate);
 ```
 
-`CreateRow()` 與 `CreateCell()` 均回傳 `this`（分別是 `RowDefinition` 與 `GridTemplate`），可無限鏈式。`colSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
+只有這兩列含合併儲存格，Excel 不會自動調整其列高，因此由 `ExcelRowHeightCalculator` 依字元類別估算。其他列不寫列高，由 Excel 開啟檔案時依字型、欄寬與自動換行決定；也不呼叫 `SetDefaultRowHeight`，否則 Excel 會停止自動調整。
 
-`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `colSpan`，不合併儲存格。
+`CreateRow()` 與 `CreateCell()` 均回傳同一個 `GridTemplate`，可連續串接。`columnSpan` 表示合併儲存格數量。範例中的 `styles` 是 `ExcelStyleSet`，標籤格使用 `styles.InfoLabel`，值格使用 `styles.InfoValue`，連結格使用 `styles.InfoLink`。
+
+`CreateCell(Action<Cell>, ...)` 多載讓呼叫端逐一設定儲存格的屬性。範例的連結格以 `HyperlinkGenerator` 回傳 `WorkbookHyperlink`，指向同一活頁簿中「資料表清單」工作表的 A1，函式庫會為工作表名稱加上引號。連結格不指定 `columnSpan`，不合併儲存格。
 
 ### RecordSetTemplate — 資料列表
 
@@ -458,12 +292,15 @@ sheet.AddTemplate(columnsTemplate);
 ### 輸出 Excel 檔案
 
 ```csharp
-using SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
+SpreadsheetDocument document = SpreadsheetManager.CreateDocument();
+document.SetDefaultFont(styles.BaseFont);
 // ... 加入工作表與 Template ...
-document.Save(outputFilePath);
+byte[] content = document.Export();
+// 寫入同資料夾的暫存檔後取代目標檔。
+AtomicFileWriter.Write(filePath, x => File.WriteAllBytes(x, content), cancellationToken);
 ```
 
-`SpreadsheetDocument` 實作 `IDisposable`，務必在 `using` 區塊內使用。
+`SetDefaultFont` 只作用於該份文件，使 `styles.xml` 的預設字型等於使用者設定。
 
 ---
 
@@ -471,7 +308,7 @@ document.Save(outputFilePath);
 
 ### 概念
 
-MinVer 是一個 .NET Source Generator 工具，從 Git 標籤自動推算組件版號，完全不需要手動維護版本號碼。每次建置時讀取最近的 Git 標籤並填入 `AssemblyVersion`、`AssemblyFileVersion`、`AssemblyInformationalVersion`。
+MinVer 是透過 MSBuild 運作的版本控制套件，從 Git 標籤自動推算組件版號，不需要手動維護版本號碼。每次建置時讀取最近的 Git 標籤並填入 `AssemblyVersion`、`AssemblyFileVersion`、`AssemblyInformationalVersion`。
 
 ### 設定
 
@@ -535,7 +372,7 @@ private static partial void LogExportCompleted(ILogger logger, string connection
 
 ### 本專案用法
 
-`SchemaExportOrchestrator` 定義 4 個日誌方法涵蓋整個匯出生命週期：
+`SchemaExportOrchestrator` 定義的日誌方法涵蓋整個匯出生命週期。以下範例以 `...` 省略部分訊息欄位與參數：
 
 ```csharp
 // 匯出開始
@@ -546,8 +383,7 @@ private static partial void LogExportStarted(
 
 // 匯出完成（含各階段耗時）
 [LoggerMessage(EventId = 2001, Level = LogLevel.Information,
-    Message = "Schema export completed for {connectionName} in {elapsedMilliseconds} ms. " +
-              "Objects={objectCount}, Warnings={warningCount}, Output={outputFilePath}.")]
+    Message = "Schema export completed for {connectionName} in {elapsedMilliseconds} ms. Objects={objectCount}, ...")]
 private static partial void LogExportCompleted(
     ILogger logger, string connectionName, double elapsedMilliseconds,
     int objectCount, /* ... */ string outputFilePath);
@@ -560,26 +396,20 @@ private static partial void LogExportCancelled(
 
 // 匯出失敗
 [LoggerMessage(EventId = 2003, Level = LogLevel.Error,
-    Message = "Schema export failed for {connectionName} during {stage} after {elapsedMilliseconds} ms.")]
+    Message = "Schema export failed for {connectionName} during {stage} after {elapsedMilliseconds} ms. Profile={profileName}, ...")]
 private static partial void LogExportFailed(
     ILogger logger, Exception exception, string connectionName,
     ExportStage stage, double elapsedMilliseconds, /* ... */);
 ```
 
-`VelopackUpdateService` 也有一個日誌方法：
-
-```csharp
-[LoggerMessage(EventId = 3000, Level = LogLevel.Information,
-    Message = "Velopack update check skipped because the app is not installed.")]
-private static partial void LogUpdateCheckSkipped(ILogger logger);
-```
+Desktop 的 `LegacyDataMigrationService` 以 EventId 4000 至 4001 記錄舊版資料轉換的提醒。DesktopKit 的檔案記錄器把記錄寫入 `%LocalAppData%\SchemaExporter\logs\schema-exporter.log`。
 
 ### 使用規則
 
-- 方法必須是 `static partial void`（或回傳 `bool`）。
+- 方法必須是 `partial` 且回傳 `void`，本專案使用 `static partial void`。
 - 類別必須是 `partial class`。
-- `Exception` 參數（若有）必須放在 `ILogger` 之後的第一個位置。
-- `EventId` 建議按模組分段管理（本專案：2000-2999 為 Core，3000-3999 為 Desktop）。
+- `Exception` 參數（若有）依本專案慣例放在 `ILogger` 之後。
+- `EventId` 建議按模組分段管理（本專案：2000-2999 為匯出流程，4000-4999 為 Desktop）。
 
 ---
 
@@ -609,7 +439,7 @@ IReadOnlyList<DatabaseColumnSchema> columns = (await connection.QueryAsync<Datab
 
 ### Schema 對應規則
 
-Dapper 預設以**大小寫不敏感的名稱**對應欄位與屬性，所以 SQL 查詢回傳的 `SCHEMA_NAME` 可對應至 C# 的 `SchemaName` 屬性。
+Dapper 預設以**大小寫不敏感的名稱**對應欄位與屬性，例如 Oracle 回傳的 `SCHEMANAME` 可對應至 C# 的 `SchemaName` 屬性。底線不會自動忽略，因此 SQL 以 `AS SchemaName` 這類別名指定欄位名稱。
 
 ---
 
@@ -698,7 +528,7 @@ CLI 與 Desktop 是**兩個獨立可執行檔**：
 
 | 專案 | 輸出 | 說明 |
 | --- | --- | --- |
-| `src/SchemaExporter.Desktop/` | `CloudyWing.SchemaExporter.exe` | Blazor Hybrid GUI，帶引數啟動時直接以代碼 `1` 結束。 |
+| `src/SchemaExporter.Desktop/` | `CloudyWing.SchemaExporter.exe` | Blazor Hybrid GUI，帶不支援的引數啟動時直接以代碼 `1` 結束。 |
 | `src/SchemaExporter.Cli/` | `CloudyWing.SchemaExporter.Cli.exe` | net10.0 Console 應用程式，不參照 WPF、WebView2 與 Velopack。 |
 
 兩者共用 `SchemaExporter.Core`（匯出引擎）與 `SchemaExporter.Infrastructure`（設定檔路徑、`ISettingsService`、`SchemaExporterConfiguration` 與 `ShellOutputFolderLauncher`）。出廠設定範本 `appsettings.json` 放在 Infrastructure 專案，建置時會複製到 Desktop 與 CLI 各自的輸出目錄。
@@ -802,7 +632,7 @@ CLI 只有在明確指定 `--open-output-folder` 時才開啟輸出資料夾，�
 | `1` | 引數解析失敗（已印出使用說明）；啟動失敗（例如設定檔損毀）也沿用此代碼 |
 | `2` | 匯出或 diff 流程錯誤（`ExportWorkflowException`） |
 | `3` | 未預期例外 |
-| `4` | 使用者以 Ctrl+C 取消；已寫出的檔案可能不完整 |
+| `4` | 使用者以 Ctrl+C 取消；本次輸出可能只完成一部分 |
 | `5` | `diff --fail-on-changes` 偵測到 schema 差異；差異報告仍會輸出 |
 
 ### 單一檔案發布

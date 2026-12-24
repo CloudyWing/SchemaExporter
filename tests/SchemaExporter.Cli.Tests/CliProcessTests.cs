@@ -21,8 +21,15 @@ public sealed class CliProcessTests {
 
     [TearDown]
     public void TearDown() {
-        if (Directory.Exists(temporaryDirectory)) {
+        if (!Directory.Exists(temporaryDirectory)) {
+            return;
+        }
+
+        try {
             Directory.Delete(temporaryDirectory, recursive: true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            string files = string.Join(Environment.NewLine, Directory.GetFiles(temporaryDirectory, "*", SearchOption.AllDirectories));
+            Assert.Fail($"暫存目錄刪除失敗：{ex.Message}{Environment.NewLine}{files}");
         }
     }
 
@@ -205,12 +212,28 @@ public sealed class CliProcessTests {
 
         startInfo.Environment["LOCALAPPDATA"] = localAppDataDirectory;
 
+        Stopwatch elapsed = Stopwatch.StartNew();
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("無法啟動 CLI 子處理程序。");
         Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
         Task<string> errorTask = process.StandardError.ReadToEndAsync();
         using CancellationTokenSource timeout = new(ProcessTimeout);
-        await process.WaitForExitAsync(timeout.Token);
+        try {
+            await process.WaitForExitAsync(timeout.Token);
+        } catch (OperationCanceledException) {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            Assert.Fail($"""
+                CLI 子處理程序逾時，已結束整個行程樹。
+                命令：{startInfo.FileName} {string.Join(" ", startInfo.ArgumentList)}
+                結束碼：{process.ExitCode}
+                耗時：{elapsed.Elapsed}
+                stdout：
+                {await outputTask}
+                stderr：
+                {await errorTask}
+                """);
+        }
 
         return new CliProcessResult(process.ExitCode, await outputTask, (await errorTask).Trim());
     }

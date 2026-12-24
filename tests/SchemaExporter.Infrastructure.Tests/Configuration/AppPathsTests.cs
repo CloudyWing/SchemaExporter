@@ -17,7 +17,7 @@ public sealed class AppPathsTests {
             """;
         await File.WriteAllTextAsync(scope.InstallConfigPath, installConfig);
 
-        AppPaths.EnsureUserConfigExists();
+        AppPaths.EnsureUserConfigExists(scope.UserConfigDirectory);
 
         string userConfig = await File.ReadAllTextAsync(scope.UserConfigPath);
         using (Assert.EnterMultipleScope()) {
@@ -47,21 +47,42 @@ public sealed class AppPathsTests {
         Directory.CreateDirectory(scope.UserConfigDirectory);
         await File.WriteAllTextAsync(scope.UserConfigPath, existingUserConfig);
 
-        AppPaths.EnsureUserConfigExists();
+        AppPaths.EnsureUserConfigExists(scope.UserConfigDirectory);
 
         string userConfig = await File.ReadAllTextAsync(scope.UserConfigPath);
         Assert.That(userConfig, Is.EqualTo(existingUserConfig));
     }
 
     [Test]
-    public void EnsureUserConfigExistsIfInstallConfigExists_WhenInstallConfigIsMissing_DoesNothing() {
+    public void ResolveUserConfigDirectory_WhenRedirectIsFullyQualified_ReturnsRedirectedDirectory() {
         using AppSettingsTestScope scope = new();
-        if (File.Exists(scope.InstallConfigPath)) {
-            File.Delete(scope.InstallConfigPath);
-        }
 
-        AppPaths.EnsureUserConfigExistsIfInstallConfigExists();
+        string result = AppPaths.ResolveUserConfigDirectory(scope.UserConfigDirectory);
 
-        Assert.That(File.Exists(scope.UserConfigPath), Is.False);
+        Assert.That(result, Is.EqualTo(scope.UserConfigDirectory));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("relative\\data")]
+    [TestCase(".\\data")]
+    [TestCase("\\data")]
+    [TestCase("C:data")]
+    public void ResolveUserConfigDirectory_WhenRedirectIsNotFullyQualified_UsesLocalAppData(string? redirectedDirectory) {
+        using AppSettingsTestScope scope = new();
+
+        string result = AppPaths.ResolveUserConfigDirectory(redirectedDirectory);
+
+        Assert.That(result, Is.EqualTo(Path.Combine(scope.LocalAppDataDirectory, "SchemaExporter")));
+    }
+
+    [Test]
+    public void UserConfigDirectory_WhenNoRedirectIsGiven_UsesLocalAppData() {
+        using AppSettingsTestScope scope = new();
+
+        string result = AppPaths.UserConfigDirectory;
+
+        Assert.That(result, Is.EqualTo(Path.Combine(scope.LocalAppDataDirectory, "SchemaExporter")));
     }
 }

@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.SchemaProviders;
@@ -490,6 +491,79 @@ public sealed class ExcelWorkbookStyleTests {
             providerFactory.DidNotReceiveWithAnyArgs().LoadObjectsAsync(default, default!, default);
             Assert.That(Directory.GetFiles(directory.Path, "*.xlsx", SearchOption.AllDirectories), Is.Empty);
         }
+    }
+
+    [TestCase("微軟正黑體", 11)]
+    [TestCase("Arial", 14)]
+    [TestCase("Calibri", 11)]
+    public async Task ExportAsync_WhenFontIsConfigured_WritesItAsNormalFont(string fontName, int fontSize) {
+        using TempDirectoryScope directory = new();
+        SchemaExportOrchestrator sut = CreateOrchestrator(CreateProviderFactory(CreateSchemaExport()));
+
+        string path = await ExportAsync(sut, directory.Path, new ExcelStyleOptions { FontName = fontName, FontSize = fontSize });
+
+        (string name, double size) = ExcelPackageReader.ReadNormalFont(path);
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(name, Is.EqualTo(fontName));
+            Assert.That(size, Is.EqualTo(fontSize));
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenWorkbookIsWritten_OnlyDetailInfoRowsHaveExplicitHeight() {
+        using TempDirectoryScope directory = new();
+        SchemaExportOrchestrator sut = CreateOrchestrator(CreateProviderFactory(CreateSchemaExport()));
+
+        string path = await ExportAsync(sut, directory.Path, new ExcelStyleOptions());
+
+        IReadOnlyDictionary<string, XElement> sheets = ExcelPackageReader.ReadSheets(path);
+        using (Assert.EnterMultipleScope()) {
+            foreach ((string sheetName, XElement sheet) in sheets) {
+                Assert.That(ExcelPackageReader.SheetFormat(sheet)?.Attribute("customHeight"), Is.Null, sheetName);
+                foreach (XElement row in ExcelPackageReader.Rows(sheet)) {
+                    int rowNumber = (int)row.Attribute("r")!;
+                    bool isInfoRow = sheetName == DetailSheetName && rowNumber <= 2;
+                    Assert.That(row.Attribute("ht") is not null, Is.EqualTo(isInfoRow), $"{sheetName} 第 {rowNumber} 列 ht");
+                    Assert.That(
+                        row.Attribute("customHeight") is not null,
+                        Is.EqualTo(isInfoRow),
+                        $"{sheetName} 第 {rowNumber} 列 customHeight"
+                    );
+                }
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenDetailDescriptionIsLong_IncreasesInfoRowHeight() {
+        using TempDirectoryScope directory = new();
+        DatabaseSchemaExport schemaExport = CreateSchemaExport();
+        DatabaseSchemaExport longExport = new() {
+            Objects = [
+                new DatabaseObjectSchema {
+                    SchemaName = "dbo",
+                    ObjectName = "Users",
+                    ObjectType = "TABLE",
+                    ObjectDescription = new string('長', 200)
+                }
+            ],
+            Columns = schemaExport.Columns,
+            Indexes = schemaExport.Indexes,
+            Routines = schemaExport.Routines,
+            Relationships = schemaExport.Relationships
+        };
+        SchemaExportOrchestrator shortSut = CreateOrchestrator(CreateProviderFactory(schemaExport));
+        SchemaExportOrchestrator longSut = CreateOrchestrator(CreateProviderFactory(longExport));
+
+        string shortPath = await ExportAsync(shortSut, directory.Path, new ExcelStyleOptions(), "Short");
+        string longPath = await ExportAsync(longSut, directory.Path, new ExcelStyleOptions(), "Long");
+
+        using XLWorkbook shortWorkbook = OpenWorkbook(shortPath);
+        using XLWorkbook longWorkbook = OpenWorkbook(longPath);
+        Assert.That(
+            longWorkbook.Worksheet(DetailSheetName).Row(2).Height,
+            Is.GreaterThan(shortWorkbook.Worksheet(DetailSheetName).Row(2).Height)
+        );
     }
 
     private static ExcelStyleOptions CreateCustomStyle() {

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Desktop.Models;
@@ -13,6 +14,11 @@ namespace CloudyWing.SchemaExporter.Desktop.State;
 internal sealed class SettingsWorkspace {
     private readonly ISettingsService settingsService;
     private readonly IConnectionStringProtector protector;
+
+    /// <summary>
+    /// 本頁寫入的區段在載入或上次儲存時的內容，儲存時用來判斷設定檔是否被其他程式改過。
+    /// </summary>
+    private string loadedSections = "";
 
     /// <summary>
     /// 初始化 <see cref="SettingsWorkspace"/> 類別的新執行個體。
@@ -115,6 +121,7 @@ internal sealed class SettingsWorkspace {
         SensitiveNamePatternsText = MultilineText.Join(redaction.SensitiveNamePatterns);
         SensitiveTextPatternsText = MultilineText.Join(redaction.SensitiveTextPatterns);
         ExcelStyle = options.ExcelStyle.Clone();
+        loadedSections = SerializeOwnedSections(options);
 
         ErrorMessage = null;
         IsLoaded = true;
@@ -131,6 +138,9 @@ internal sealed class SettingsWorkspace {
     /// <summary>
     /// 驗證並儲存連線、設定檔、Redaction 規則與 Excel 樣式。匯出資料夾、輸出選項與上次選取項目以設定檔最新內容為準。
     /// </summary>
+    /// <remarks>
+    /// 上述四個區段在載入後被其他程式改過時不寫入，保留編輯中的內容。
+    /// </remarks>
     /// <returns>儲存成功時回傳 <see langword="true"/>；驗證或寫入失敗時回傳 <see langword="false"/>，原因見 <see cref="ErrorMessage"/>。</returns>
     public async Task<bool> SaveAsync() {
         if (!IsLoaded) {
@@ -146,22 +156,36 @@ internal sealed class SettingsWorkspace {
         }
 
         try {
-            // 重新讀取最新設定再合併，避免覆蓋匯出頁在本頁載入後儲存的預設值。
-            SchemaOptions latestOptions = await settingsService.ReadAsync();
-            SchemaOptions options = new() {
-                ExportPath = latestOptions.ExportPath,
-                Connections = [.. Connections.Select(x => x.ToSchemaConnection(protector))],
-                ExportProfiles = [.. Profiles.Select(x => x.ToExportProfile())],
-                ExportResultOptions = latestOptions.ExportResultOptions,
-                Redaction = BuildRedactionOptions(),
-                ExcelStyle = excelStyle,
-                LastSelectedConnectionName = latestOptions.LastSelectedConnectionName,
-                LastSelectedProfileName = latestOptions.LastSelectedProfileName
-            };
+            // 頁面內容在委派外建立一次：委派可能重複執行，加密每次產生不同的密文。
+            SchemaConnection[] connections = [.. Connections.Select(x => x.ToSchemaConnection(protector))];
+            ExportProfile[] profiles = [.. Profiles.Select(x => x.ToExportProfile())];
+            SchemaRedactionOptions redaction = BuildRedactionOptions();
+            string expectedSections = loadedSections;
 
-            await settingsService.SaveAsync(options);
+            SchemaOptions saved = await settingsService.UpdateAsync(latest => {
+                if (!string.Equals(SerializeOwnedSections(latest), expectedSections, StringComparison.Ordinal)) {
+                    throw new SettingsChangedException();
+                }
+
+                return new SchemaOptions {
+                    ExportPath = latest.ExportPath,
+                    Connections = connections,
+                    ExportProfiles = profiles,
+                    ExportResultOptions = latest.ExportResultOptions,
+                    Redaction = redaction,
+                    ExcelStyle = excelStyle,
+                    LastSelectedConnectionName = latest.LastSelectedConnectionName,
+                    LastSelectedProfileName = latest.LastSelectedProfileName
+                };
+            });
+
+            loadedSections = SerializeOwnedSections(saved);
             ErrorMessage = null;
             return true;
+        } catch (SettingsChangedException) {
+            ErrorMessage = "設定檔在開啟此頁後已被修改，為避免覆蓋該修改，這次沒有儲存。"
+                + "請按「取消」後重新開啟設定頁，再修改一次。";
+            return false;
         } catch (PlatformNotSupportedException ex) {
             ErrorMessage = $"無法加密連線字串：{ex.Message}";
             return false;
@@ -254,6 +278,15 @@ internal sealed class SettingsWorkspace {
         }
     }
 
+    private static string SerializeOwnedSections(SchemaOptions options) {
+        return JsonSerializer.Serialize(new {
+            options.Connections,
+            options.ExportProfiles,
+            options.Redaction,
+            options.ExcelStyle
+        });
+    }
+
     private static string? FindExcelStyleError(ExcelStyleOptions style) {
         if (string.IsNullOrWhiteSpace(style.FontName)) {
             return "請輸入字型名稱。";
@@ -323,4 +356,6 @@ internal sealed class SettingsWorkspace {
             }
         }
     }
+
+    private sealed class SettingsChangedException : Exception;
 }

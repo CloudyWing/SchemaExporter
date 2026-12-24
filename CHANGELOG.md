@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## v1.0.0 (2026-12-24)
+
+### Upgrade Notes
+
+- 由 v0.7.0 或 v0.6.0 更新時沿用既有的設定、連線與主題，不需手動轉換。主題改存於 `theme.json`，舊的 `desktop.json` 保留不動。
+- 舊版主題與設定欄位的轉換至少保留到下一個大版本，移除時會列在該版本的變更紀錄。
+- `%LocalAppData%\CloudyWing.SchemaExporter.WebView2` 已不使用，可自行刪除。
+
+### New Features
+
+- Desktop 改用 DesktopKit 的啟動、視窗、主題與更新機制。
+- 新版改為在背景下載，完成後標題列出現提示，在設定頁按「套用並重新啟動」才套用。匯出期間不可套用，關閉程式也不會套用。設定頁可關閉自動檢查更新，或改為手動下載。
+- 同一時間只開一個視窗，再次啟動程式會喚回已開啟的視窗。視窗位置與大小會在下次啟動時還原。
+- 找不到 WebView2 Runtime 時顯示下載網址後結束。
+- Desktop 執行檔接受 `--start-minimized`，啟動後最小化到工作列。
+
+### Changes
+
+- Excel 活頁簿的預設字型改為設定的字型與字級，欄寬因此與先前版本不同。列高由 Excel 依內容調整。
+- 匯出期間關閉視窗時先取消匯出，最多等待 30 秒；逾時仍未停止時視窗重新顯示，程式繼續執行。
+- 標題列顏色跟隨所選主題。
+- 儲存設定時在設定檔加入 `SettingsVersion`。沒有這個欄位的設定檔仍可讀取。
+
+### Bug Fixes
+
+- 修正 Excel 字級調大時，內容可能顯示不完整的問題。
+- 修正重新匯出失敗、取消或程式被強制結束時，既有的匯出檔案損毀的問題。檔案改為完整寫好後才取代。
+- 修正設定頁開啟期間，設定檔被其他程式或手動修改後，按「儲存」會覆蓋那些修改的問題。現在不會寫入，並提示重新開啟設定頁。
+- 修正設定檔的區段明設為 `null` 時，Desktop 與命令列工具發生未預期錯誤的問題，改為使用預設值。
+- 修正命令列工具的進度訊息偶爾在匯出結束後才寫出的問題。
+
+### Build and CI
+
+- 發佈流程的 vpk 升級至 1.2.161。
+
+### Dependencies
+
+- 新增 CloudyWing.DesktopKit 0.3.0 系列套件，Velopack 改由其帶入 1.2.161。
+- CloudyWing.SpreadsheetExporter 與 CloudyWing.SpreadsheetExporter.Renderer.ClosedXML 升級至 3.5.0。
+- MudBlazor 升級至 9.16.0，Microsoft.Extensions 系列套件升級至 10.0.16，System.Security.Cryptography.ProtectedData 升級至 10.0.16。
+- 移除 Microsoft.Extensions.Validation 的直接引用。相依套件已帶入修補 CVE-2026-136568 的版本。
+
+### Documentation
+
+- 更正設定入口、設定檔建立時機、命令列進度訊息範例與 Excel 範例中與程式行為不符的敘述。
+
 ## v0.7.0 (2026-12-22)
 
 ### Changes

@@ -119,13 +119,9 @@ internal sealed class CliRunner {
         );
         setConnectionStringForRedaction(request.Connection.ConnectionString);
 
-        Progress<ExportProgress> progress = new(exportProgress => {
-            Console.WriteLine($"[{exportProgress.Stage}] {exportProgress.Message}");
-        });
-
         ExportResult result = await exportOrchestrator.ExportAsync(
             request,
-            progress,
+            new ConsoleExportProgress(),
             cancellationToken
         ).ConfigureAwait(false);
 
@@ -315,5 +311,12 @@ internal sealed class CliRunner {
         Console.WriteLine("  3  Unexpected error.");
         Console.WriteLine("  4  Canceled by Ctrl+C; written files may be incomplete.");
         Console.WriteLine("  5  diff --fail-on-changes found schema changes.");
+    }
+
+    // Progress<T> 會把回呼排到執行緒集區，訊息可能晚於匯出結束甚至主控台關閉後才寫出。
+    private sealed class ConsoleExportProgress : IProgress<ExportProgress> {
+        public void Report(ExportProgress value) {
+            Console.WriteLine($"[{value.Stage}] {value.Message}");
+        }
     }
 }

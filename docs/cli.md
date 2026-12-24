@@ -19,11 +19,11 @@ CloudyWing.SchemaExporter.Cli --help
 
 Agent Skill、排程或 CI 請以絕對路徑呼叫，不要依賴目前工作目錄。
 
-> v0.5.0 起，舊版 `CloudyWing.SchemaExporter.exe export ...` 的 CLI 模式已移除。Desktop 執行檔帶任何引數啟動時會直接以結束代碼 `1` 結束，不會開啟視窗；請改用上述 CLI 執行檔，命令與參數意義不變。
+> v0.5.0 起，舊版 `CloudyWing.SchemaExporter.exe export ...` 的 CLI 模式已移除。Desktop 執行檔帶 CLI 命令啟動時會直接以結束代碼 `1` 結束，不會開啟視窗；請改用上述 CLI 執行檔，命令與參數意義不變。
 
 ## 設定檔
 
-`export` 從 `%LocalAppData%\SchemaExporter\appsettings.json` 讀取使用者設定，與 Desktop 共用。若使用者設定檔尚不存在，會先從 CLI 執行檔同目錄的 `appsettings.json` 範本複製一份。除非以參數覆蓋，否則所有預設值均來自使用者設定檔。
+`export` 從 `%LocalAppData%\SchemaExporter\appsettings.json` 讀取使用者設定，與 Desktop 共用。若使用者設定檔尚不存在，會先從 CLI 執行檔同目錄的 `appsettings.json` 範本複製一份。除非以參數覆蓋，否則所有預設值均來自使用者設定檔。CLI 不改寫既有的使用者設定檔，舊版設定檔的處理見 [configuration.md 的「向下相容」](configuration.md#向下相容)。
 
 匯出 Excel 的樣式（字型、框線、凍結窗格、自動篩選與各區域顏色）同樣來自使用者設定檔的 `Schema.ExcelStyle`，與 Desktop 設定頁「Excel 樣式」分頁寫入的是同一份設定，CLI 沒有樣式參數。設定檔沒有 `ExcelStyle` 區段時使用預設樣式；樣式設定無效（例如色碼格式不符）時匯出會失敗，錯誤訊息指出出錯的欄位。欄位說明見 [設定檔說明](configuration.md#schemaexcelstyle)。
 
@@ -33,7 +33,7 @@ Agent Skill、排程或 CI 請以絕對路徑呼叫，不要依賴目前工作�
 
 - 進度與正常結果寫入 stdout，錯誤訊息與 Error 等級的記錄寫入 stderr。
 - 錯誤訊息與記錄會遮罩連線字串中的密碼。
-- 執行中按 Ctrl+C 會取消作業並以結束代碼 `4` 結束；已寫出的檔案可能不完整，不應視為成功結果。再按一次 Ctrl+C 則由系統直接終止。
+- 執行中按 Ctrl+C 會取消作業並以結束代碼 `4` 結束；本次輸出可能只完成一部分，不應視為成功結果。單一檔案寫完後才取代既有的同名檔案。再按一次 Ctrl+C 則由系統直接終止。
 
 ---
 
@@ -76,8 +76,8 @@ CloudyWing.SchemaExporter.Cli export --connection <name> [options]
 Artifacts 的命名與用途參閱 [artifacts.md](artifacts.md)。
 
 ```text
-[Validating] 正在驗證匯出參數...
-[LoadingSchema] 正在讀取資料庫結構描述...
+[Validating] 正在驗證匯出設定...
+[LoadingSchema] 正在連線資料庫並載入物件清單...
 ...
 
 Export completed successfully.

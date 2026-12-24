@@ -482,7 +482,7 @@ public sealed class SchemaSnapshotDiffService {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
 
         try {
-            await File.WriteAllTextAsync(outputPath, content, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            await AtomicFileWriter.WriteTextAsync(outputPath, content, cancellationToken).ConfigureAwait(false);
         } catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) {
             throw new ExportOutputException($"{errorPrefix}{outputPath}", ex);
         }

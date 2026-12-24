@@ -119,6 +119,23 @@ public sealed class SchemaSummarySplitTests {
         }
     }
 
+    // 255 是 NTFS 與多數檔案系統單一名稱的長度上限；摘要檔名是匯出檔主檔名加上「.schema-summary.md」。
+    [Test]
+    public async Task WriteArtifactsAsync_WhenSummaryNameIsAtLengthLimit_WritesSummaryAndLeavesNoTemporaryFile() {
+        using TempDirectoryScope directory = new();
+        string stem = new('a', 255 - ".schema-summary.md".Length);
+        string outputPath = Path.Combine(directory.Path, stem + ".xlsx");
+
+        ArtifactOutputs outputs = await WriteSummaryAsync(outputPath, CreateFilteredExport(1, 0));
+
+        string summaryPath = Path.Combine(directory.Path, stem + ".schema-summary.md");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(outputs.SchemaSummaryFilePath, Is.EqualTo(summaryPath));
+            Assert.That(Directory.GetFileSystemEntries(directory.Path), Is.EqualTo(new[] { summaryPath }));
+            Assert.That(await File.ReadAllTextAsync(summaryPath), Does.Contain("## Objects"));
+        }
+    }
+
     private static async Task<ArtifactOutputs> WriteSummaryAsync(
         string outputPath,
         FilteredSchemaExport filteredExport,

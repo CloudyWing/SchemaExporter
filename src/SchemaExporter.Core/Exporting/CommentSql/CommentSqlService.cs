@@ -68,22 +68,17 @@ public sealed class CommentSqlService {
         IReadOnlyList<CommentSqlEntry> entries = await LoadCommentListAsync(commentsPath, cancellationToken).ConfigureAwait(false);
         CommentSqlResult result = generator.Generate(snapshot, entries);
 
-        // 先寫入同目錄的暫存檔再取代，寫到一半失敗時不會留下截斷的輸出檔，也不影響既有檔案。
-        string temporaryPath = $"{fullOutputPath}.{Guid.NewGuid():N}.tmp";
         try {
             string? directoryPath = Path.GetDirectoryName(fullOutputPath);
             if (!string.IsNullOrWhiteSpace(directoryPath)) {
                 Directory.CreateDirectory(directoryPath);
             }
 
-            await File.WriteAllBytesAsync(temporaryPath, result.GetFileBytes(), cancellationToken).ConfigureAwait(false);
-            File.Move(temporaryPath, fullOutputPath, overwrite: true);
+            await AtomicFileWriter.WriteAsync(
+                fullOutputPath, x => File.WriteAllBytesAsync(x, result.GetFileBytes(), cancellationToken), cancellationToken
+            ).ConfigureAwait(false);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) {
             throw new ExportValidationException($"無法寫入註解 SQL 檔案：{fullOutputPath}", ex);
-        } finally {
-            if (File.Exists(temporaryPath)) {
-                File.Delete(temporaryPath);
-            }
         }
 
         return result;

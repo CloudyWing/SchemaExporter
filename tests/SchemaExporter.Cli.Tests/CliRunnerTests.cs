@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.IO.Compression;
+using System.Xml.Linq;
 using ClosedXML.Excel;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
@@ -343,10 +345,14 @@ public sealed class CliRunnerTests {
             : ["export", "--connection", connection.Name];
 
         try {
-            int result = await RunWithConsoleCaptureAsync(sut, args);
+            (int result, string output, string _) = await RunAndCaptureAsync(sut, args);
 
             using (Assert.EnterMultipleScope()) {
                 Assert.That(result, Is.EqualTo((int)CliExitCode.Success));
+                // 進度在回報當下寫出，全部進度行都在完成訊息之前。
+                string[] parts = output.Split("Export completed successfully.");
+                Assert.That(parts[0], Does.Contain("[Completed] 匯出完成"));
+                Assert.That(parts[1], Does.Not.Match(@"(?m)^\[(Validating|LoadingSchema|ApplyingFilters|GeneratingExport|Finalizing|Completed)\]"));
                 launcher.Received(passOpenFlag ? 1 : 0).Open(Arg.Any<string>());
             }
         } finally {
@@ -477,6 +483,37 @@ public sealed class CliRunnerTests {
             Assert.That(coreSheet.Cell("A1").Style.Font.FontSize, Is.EqualTo(cliSheet.Cell("A1").Style.Font.FontSize));
             Assert.That(coreSheet.SheetView.SplitRow, Is.EqualTo(cliSheet.SheetView.SplitRow));
         }
+
+        (string cliStyles, List<string> cliLayout) = ReadLayout(Directory.GetFiles(scope.OutputDirectory, "*.xlsx").Single());
+        (string coreStyles, List<string> coreLayout) = ReadLayout(Directory.GetFiles(coreOutputDirectory, "*.xlsx").Single());
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(coreStyles, Is.EqualTo(cliStyles));
+            Assert.That(coreLayout, Is.EqualTo(cliLayout));
+            Assert.That(cliLayout.Count(x => x.Contains(" ht=", StringComparison.Ordinal)), Is.EqualTo(2));
+        }
+    }
+
+    // 取出 styles.xml 全文，以及各工作表的欄寬與明確列高。
+    private static (string Styles, List<string> Layout) ReadLayout(string path) {
+        using ZipArchive archive = ZipFile.OpenRead(path);
+        XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        using Stream stylesStream = archive.GetEntry("xl/styles.xml")!.Open();
+        string styles = XDocument.Load(stylesStream).ToString();
+        List<string> layout = [];
+        IOrderedEnumerable<ZipArchiveEntry> sheets = archive.Entries
+            .Where(x => x.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal) && x.Name.EndsWith(".xml", StringComparison.Ordinal))
+            .OrderBy(x => x.FullName, StringComparer.Ordinal);
+        foreach (ZipArchiveEntry entry in sheets) {
+            using Stream stream = entry.Open();
+            XElement sheet = XDocument.Load(stream).Root!;
+            layout.AddRange(sheet.Descendants(main + "col")
+                .Select(x => $"{entry.Name} col={x.Attribute("min")?.Value} width={x.Attribute("width")?.Value}"));
+            layout.AddRange(sheet.Descendants(main + "row")
+                .Where(x => x.Attribute("ht") is not null)
+                .Select(x => $"{entry.Name} row={x.Attribute("r")?.Value} ht={x.Attribute("ht")?.Value}"));
+        }
+
+        return (styles, layout);
     }
 
     [Test]
@@ -496,6 +533,43 @@ public sealed class CliRunnerTests {
                     : [],
                 Is.Empty
             );
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenSettingsUseLegacyAiContextName_WritesSummaryWithoutChangingFile() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings(null);
+        JsonNode root = JsonNode.Parse(await File.ReadAllTextAsync(AppPaths.UserConfigFile))!;
+        root["Schema"]!["ExportResultOptions"]!["GenerateAiContext"] = true;
+        await File.WriteAllTextAsync(AppPaths.UserConfigFile, root.ToJsonString());
+        byte[] before = await File.ReadAllBytesAsync(AppPaths.UserConfigFile);
+
+        (int exitCode, string output, string error) = await RunExportAsync(scope);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success), error);
+            Assert.That(Directory.GetFiles(scope.OutputDirectory, "*schema-summary.md"), Is.Not.Empty);
+            Assert.That(await File.ReadAllBytesAsync(AppPaths.UserConfigFile), Is.EqualTo(before));
+            Assert.That(output, Does.Not.Contain("GenerateAiContext").And.Not.Contain("SettingsVersion"));
+        }
+    }
+
+    [Test]
+    [NonParallelizable]
+    public async Task RunAsync_WhenExportResultOptionsIsNull_ExportsWithDefaults() {
+        using UserSettingsScope scope = new();
+        scope.WriteSettings(null);
+        JsonNode root = JsonNode.Parse(await File.ReadAllTextAsync(AppPaths.UserConfigFile))!;
+        root["Schema"]!["ExportResultOptions"] = null;
+        await File.WriteAllTextAsync(AppPaths.UserConfigFile, root.ToJsonString());
+
+        (int exitCode, _, string error) = await RunExportAsync(scope);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(exitCode, Is.EqualTo((int)CliExitCode.Success), error);
+            Assert.That(Directory.GetFiles(scope.OutputDirectory, "*.xlsx"), Is.Not.Empty);
         }
     }
 

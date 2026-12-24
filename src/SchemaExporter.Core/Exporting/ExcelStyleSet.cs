@@ -16,7 +16,6 @@ internal sealed class ExcelStyleSet {
     private static readonly Color HyperlinkColor = Color.FromArgb(255, 0x05, 0x63, 0xC1);
 
     private readonly ExcelStyleOptions options;
-    private readonly CellFont baseFont;
     private readonly Color headerBackground;
     private readonly Color labelBackground;
     private readonly Color zebraBackground;
@@ -29,7 +28,7 @@ internal sealed class ExcelStyleSet {
     private ExcelStyleSet(ExcelStyleOptions options) {
         this.options = options;
         short fontSize = (short)options.FontSize;
-        baseFont = new CellFont(options.FontName, fontSize, Color.Empty, FontStyles.None);
+        BaseFont = new CellFont(options.FontName, fontSize, Color.Empty, FontStyles.None);
         headerBackground = ParseColor(options.HeaderBackgroundColor);
         labelBackground = ParseColor(options.LabelBackgroundColor);
         // 未啟用隔行時不解析隔行色碼，停用狀態下保留的無效值不會使匯出失敗。
@@ -43,9 +42,14 @@ internal sealed class ExcelStyleSet {
 
         Header = CreateStyle(HorizontalAlignment.Center, options.BorderEnabled, headerBackground, headerFont);
         InfoLabel = CreateStyle(HorizontalAlignment.Right, false, labelBackground, labelFont);
-        InfoValue = CreateStyle(HorizontalAlignment.Left, false, Color.Empty, baseFont);
+        InfoValue = CreateStyle(HorizontalAlignment.Left, false, Color.Empty, BaseFont);
         InfoLink = Hyperlink(InfoValue);
     }
+
+    /// <summary>
+    /// 取得內文字型，同時作為活頁簿的預設字型。
+    /// </summary>
+    public CellFont BaseFont { get; }
 
     /// <summary>
     /// 取得所有表格欄位標題的樣式。
@@ -96,7 +100,7 @@ internal sealed class ExcelStyleSet {
                 alignment, options.BorderEnabled, primaryKeyBackground, primaryKeyFont
             ),
             ExcelRowKind.Stripe => CreateStyle(alignment, options.BorderEnabled, zebraBackground, zebraFont),
-            _ => CreateStyle(alignment, options.BorderEnabled, Color.Empty, baseFont)
+            _ => CreateStyle(alignment, options.BorderEnabled, Color.Empty, BaseFont)
         };
     }
 
@@ -146,7 +150,7 @@ internal sealed class ExcelStyleSet {
     /// <returns>以此樣式集為內容的 <see cref="CellStyleConfiguration"/>。</returns>
     public CellStyleConfiguration ToDefaultCellStyles() {
         return new CellStyleConfiguration {
-            CellStyle = CreateStyle(HorizontalAlignment.Center, false, Color.Empty, baseFont),
+            CellStyle = CreateStyle(HorizontalAlignment.Center, false, Color.Empty, BaseFont),
             GridCellStyle = InfoValue,
             HeaderStyle = Header,
             FieldStyle = Field(HorizontalAlignment.Left, ExcelRowKind.Normal)

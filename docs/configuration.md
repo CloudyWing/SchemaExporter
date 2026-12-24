@@ -137,16 +137,24 @@ Desktop 匯出頁上次儲存的匯出設定檔名稱。此欄位由匯出頁的
 
 ### Desktop 儲存範圍
 
-Desktop 的兩個儲存入口各自只寫入負責的欄位，儲存前會重新讀取最新的設定檔再合併，不會覆蓋另一個入口的設定：
+Desktop 的兩個儲存入口各自只寫入負責的欄位，以儲存當下的設定檔內容為基礎，不會覆蓋另一個入口的設定：
 
 | 儲存入口 | 寫入欄位 |
 | --- | --- |
-| 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`、`LastSelectedConnectionName`、`LastSelectedProfileName` |
+| 匯出頁「將目前選項存為預設值」 | `ExportPath`、`ExportResultOptions`（`DiffSourceSnapshotPath` 除外）、`LastSelectedConnectionName`、`LastSelectedProfileName` |
 | 設定頁「儲存」 | `Connections`、`ExportProfiles`、`Redaction`、`ExcelStyle` |
+
+Desktop 儲存時只改寫 `Schema` 與 `SettingsVersion` 兩個根節點，其他根節點原樣保留。`SettingsVersion` 記錄設定格式版本（目前為 `1`），缺少時視為 `0`，不需手動加入。覆寫前的內容保存在同一資料夾的 `appsettings.backup.json`。儲存期間設定檔被其他程式修改時，會以修改後的內容為基礎再寫入；持續被修改而無法寫入時顯示錯誤，設定檔不會被覆寫。
+
+設定頁開啟後，若 `Connections`、`ExportProfiles`、`Redaction` 或 `ExcelStyle` 被其他程式修改，按「儲存」不會寫入，見 [Desktop 操作說明](desktop.md#設定頁)。
 
 ### 向下相容
 
-既有設定檔若仍包含 `GenerateAiContext`，讀取時會自動轉為 `GenerateSchemaSummary`；下次儲存後會輸出新欄位名稱。
+程式會沿用舊版資料，啟動時不會改寫原檔：
+
+- 設定檔只有 `GenerateAiContext`、沒有 `GenerateSchemaSummary` 時，沿用舊值；下次 Desktop 儲存後寫入新欄位名稱。
+- 沒有 `SettingsVersion` 的設定檔照常讀取，下次 Desktop 儲存時寫入。
+- Desktop 啟動時若沒有 `theme.json` 而有舊版的 `desktop.json`，以其中的主題建立 `theme.json`，`desktop.json` 保留不動。舊檔無法解讀時主題為「跟隨系統」。
 
 既有設定檔沒有 `ExcelStyle` 區段時，匯出使用預設樣式（見 [Schema.ExcelStyle](#schemaexcelstyle)），不需要手動修改設定檔。
 
@@ -214,7 +222,7 @@ Redaction 只處理描述、預設值、routine 簽章與 routine 定義等 meta
 
 | 欄位 | 型別 | 預設值 | 說明 |
 | --- | --- | --- | --- |
-| `FontName` | string | `"微軟正黑體"` | 全部儲存格的字型名稱，不檢查是否已安裝。未安裝時由 Excel 自行替代顯示。不可空白。 |
+| `FontName` | string | `"微軟正黑體"` | 全部儲存格的字型名稱，同時是活頁簿的預設字型。不檢查是否已安裝。未安裝時由 Excel 自行替代顯示。不可空白。 |
 | `FontSize` | int | `11` | 全部儲存格的字級，範圍為 1 至 409。 |
 | `BorderEnabled` | bool | `true` | 表格標題列與資料列是否加上框線。資料表明細頁頂端的物件資訊格沒有框線，不受此欄位影響。 |
 | `FreezeHeader` | bool | `true` | 是否凍結標題列。清單工作表（資料表清單、資料表欄位清單、程序與函數清單、外鍵關聯清單、匯出診斷）凍結第 1 列，資料表明細頁凍結頂端 2 列物件資訊。 |

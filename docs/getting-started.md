@@ -21,13 +21,13 @@ dotnet build .\SchemaExporter.slnx -v minimal
 1. `Schema.ExportPath`：Excel 輸出的目標資料夾路徑。
 2. `Schema.Connections`：至少一筆資料庫連線設定。
 
-詳細設定說明參閱 [configuration.md](configuration.md)。
+安裝版第一次啟動時會建立使用者設定檔 `%LocalAppData%\SchemaExporter\appsettings.json`，可直接在 Desktop 設定頁編輯。詳細設定說明參閱 [configuration.md](configuration.md)。
 
 ## 使用 Desktop 版
 
 啟動 `CloudyWing.SchemaExporter.exe`，介面會自動載入 `appsettings.json` 中的連線與設定檔清單。沒有連線時，先到「設定」頁新增。
 
-選擇連線、匯出設定檔與輸出資料夾後，按下「開始匯出」即可。詳細欄位說明參閱 [desktop.md](desktop.md)。
+選擇連線、匯出設定檔與輸出資料夾後，按下「開始匯出」即可。程式會在背景下載新版本，並在標題列提示套用。詳細欄位與更新方式參閱 [desktop.md](desktop.md)。
 
 ## 使用 CLI 版
 

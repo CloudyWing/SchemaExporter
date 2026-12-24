@@ -117,10 +117,10 @@ internal static class SchemaExportArtifactWriter {
             cancellationToken
         ).ConfigureAwait(false);
         if (detailCount <= SchemaSummarySplitThreshold) {
-            string temporaryEntryPath = BuildTemporaryFilePath(schemaSummaryFilePath);
+            string temporaryEntryPath = AtomicFileWriter.BuildTemporaryPath(schemaSummaryFilePath);
             EnsureTemporaryFileIsAvailable(temporaryEntryPath);
             try {
-                await WriteTextArtifactAsync(
+                await WriteStagedTextAsync(
                     temporaryEntryPath,
                     SchemaSummaryMarkdownBuilder.BuildMarkdown(snapshot, diff),
                     cancellationToken,
@@ -172,7 +172,7 @@ internal static class SchemaExportArtifactWriter {
                     .Where(x => IsRelationshipForObject(x, databaseObject))
                     .ToList();
                 stagedFilePaths.Add(stagedFilePath);
-                await WriteTextArtifactAsync(
+                await WriteStagedTextAsync(
                     stagedFilePath,
                     SchemaSummaryMarkdownBuilder.BuildObjectMarkdown(
                         databaseObject,
@@ -193,7 +193,7 @@ internal static class SchemaExportArtifactWriter {
                 string finalFilePath = Path.Combine(objectsDirectoryPath, fileName);
                 string stagedFilePath = Path.Combine(stagingDirectoryPath, fileName);
                 stagedFilePaths.Add(stagedFilePath);
-                await WriteTextArtifactAsync(
+                await WriteStagedTextAsync(
                     stagedFilePath,
                     SchemaSummaryMarkdownBuilder.BuildRoutineMarkdown(routine),
                     cancellationToken,
@@ -230,10 +230,10 @@ internal static class SchemaExportArtifactWriter {
                 publishedDetailFilePaths.Add(finalFilePath);
             }
 
-            string temporaryEntryPath = BuildTemporaryFilePath(schemaSummaryFilePath);
+            string temporaryEntryPath = AtomicFileWriter.BuildTemporaryPath(schemaSummaryFilePath);
             EnsureTemporaryFileIsAvailable(temporaryEntryPath);
             try {
-                await WriteTextArtifactAsync(
+                await WriteStagedTextAsync(
                     temporaryEntryPath,
                     SchemaSummaryMarkdownBuilder.BuildMarkdown(snapshot, diff, detailLinks),
                     cancellationToken,
@@ -574,10 +574,6 @@ internal static class SchemaExportArtifactWriter {
         return $"{Uri.EscapeDataString(objectsDirectoryName)}/{Uri.EscapeDataString(fileName)}";
     }
 
-    private static string BuildTemporaryFilePath(string filePath) {
-        return $"{filePath}.tmp-{Guid.NewGuid():N}";
-    }
-
     private static string BuildTemporaryDirectoryPath(
         string? entryDirectoryPath,
         string objectsDirectoryName,
@@ -838,13 +834,26 @@ internal static class SchemaExportArtifactWriter {
     ) {
         try {
             string json = JsonSerializer.Serialize(document, SchemaArtifactJsonSerializerOptions.Default);
-            await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            await AtomicFileWriter.WriteTextAsync(filePath, json, cancellationToken).ConfigureAwait(false);
         } catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) {
             throw new ExportOutputException($"{errorMessagePrefix}{filePath}", ex);
         }
     }
 
     private static async Task WriteTextArtifactAsync(
+        string filePath,
+        string content,
+        CancellationToken cancellationToken,
+        string errorMessagePrefix
+    ) {
+        try {
+            await AtomicFileWriter.WriteTextAsync(filePath, content, cancellationToken).ConfigureAwait(false);
+        } catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) {
+            throw new ExportOutputException($"{errorMessagePrefix}{filePath}", ex);
+        }
+    }
+
+    private static async Task WriteStagedTextAsync(
         string filePath,
         string content,
         CancellationToken cancellationToken,
@@ -903,7 +912,7 @@ internal static class SchemaExportArtifactWriter {
 
         try {
             string json = JsonSerializer.Serialize(manifest, SchemaArtifactJsonSerializerOptions.Default);
-            await File.WriteAllTextAsync(manifestPath, json, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            await AtomicFileWriter.WriteTextAsync(manifestPath, json, cancellationToken).ConfigureAwait(false);
             return manifestPath;
         } catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException) {
             throw new ExportOutputException($"無法產生 manifest 檔案：{manifestPath}", ex);

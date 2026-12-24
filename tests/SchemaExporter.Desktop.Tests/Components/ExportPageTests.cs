@@ -3,7 +3,6 @@ using Bunit;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.SchemaProviders;
-using CloudyWing.SchemaExporter.Desktop.Components.Layout;
 using CloudyWing.SchemaExporter.Desktop.Components.Pages;
 using NSubstitute;
 
@@ -18,7 +17,7 @@ public sealed class ExportPageTests {
 
     [Test]
     public void Render_WhenSettingsAreLoaded_ShowsArtifactSummaryAndEnablesExport() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(directory.Path));
 
         IRenderedComponent<Export> cut = host.Context.Render<Export>();
@@ -54,7 +53,7 @@ public sealed class ExportPageTests {
 
     [Test]
     public void ClickExport_WhenExportCompletesWithWarning_ShowsResultsAndExpandsDiagnostics() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(directory.Path));
         SetupProvider(host.ProviderFactory, Task.FromResult(CreateObjects()));
         IRenderedComponent<Export> cut = host.Context.Render<Export>();
@@ -74,7 +73,7 @@ public sealed class ExportPageTests {
 
     [Test]
     public void ClickCancel_WhileExporting_ShowsCanceledStatus() {
-        using TemporaryDirectory directory = new();
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(directory.Path));
         host.ProviderFactory.LoadObjectsAsync(Arg.Any<DatabaseType>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(async callInfo => {
@@ -91,17 +90,6 @@ public sealed class ExportPageTests {
         cut.WaitForState(() => HasEnabledButton(cut, "開始匯出"), TimeSpan.FromSeconds(10));
 
         Assert.That(cut.Markup, Does.Contain("匯出已取消"));
-    }
-
-    [TestCase(true)]
-    [TestCase(false)]
-    public void NavMenu_WhenExportStateChanges_TogglesSettingsLink(bool isExporting) {
-        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
-
-        IRenderedComponent<NavMenu> cut = host.Context.Render<NavMenu>(parameters => parameters.Add(x => x.IsExporting, isExporting));
-
-        IElement settingsLink = cut.FindAll(".mud-nav-link").Single(x => x.TextContent.Contains("設定", StringComparison.Ordinal));
-        Assert.That(settingsLink.ClassList.Contains("mud-nav-link-disabled"), Is.EqualTo(isExporting));
     }
 
     // bUnit 的 WaitForAssertion 會重試失敗的斷言，但 NUnit 4 會記錄每次失敗，因此改以 WaitForState 等待後再斷言。
