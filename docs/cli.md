@@ -14,7 +14,7 @@ CloudyWing.SchemaExporter.Cli --help
 | 來源 | 位置 |
 | --- | --- |
 | Desktop 安裝版 | 安裝目錄的 `tools\CloudyWing.SchemaExporter.Cli.exe`。Velopack 預設安裝在 `%LocalAppData%\CloudyWing.SchemaExporter\current\`（推測，以實際安裝路徑為準）。 |
-| Release 的 CLI ZIP | `CloudyWing.SchemaExporter.Cli-<版本>-win-x64.zip`，解壓縮即可執行，內含 `appsettings.json` 範本。 |
+| Release 的 CLI ZIP | `CloudyWing.SchemaExporter.Cli-<版本>-win-x64.zip`，解壓縮即可執行，內含 `appsettings.json` 範本與第三方授權清單 `THIRD-PARTY-NOTICES.md`。 |
 | 原始碼 | `dotnet run --project .\src\SchemaExporter.Cli\SchemaExporter.Cli.csproj -- <命令>` |
 
 Agent Skill、排程或 CI 請以絕對路徑呼叫，不要依賴目前工作目錄。

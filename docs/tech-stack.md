@@ -47,10 +47,12 @@ Velopack 套件同時包含 Desktop 與 CLI。Desktop 與 CLI 先分別 Publish 
 artifacts/stage/
 ├── CloudyWing.SchemaExporter.exe      # Desktop（Velopack main exe）
 ├── appsettings.json
+├── THIRD-PARTY-NOTICES.md
 ├── ...
 └── tools/
     ├── CloudyWing.SchemaExporter.Cli.exe
-    └── appsettings.json
+    ├── appsettings.json
+    └── THIRD-PARTY-NOTICES.md
 ```
 
 `--packDir` 指向這個 staging 目錄，安裝後 CLI 位於安裝目錄的 `tools\` 子目錄。使用 Velopack CLI 打包：
@@ -130,9 +132,10 @@ WebView2 在工作階段解鎖、睡眠喚醒、顯示設定變更或處理序�
 | 檔案 | 說明 |
 | --- | --- |
 | `Components/App.razor` | 根元件：以 DesktopKit 的 `DesktopKitThemeProvider` 套用主題、`AppShell` 提供提示，以及 Router（預設版面為 `MainLayout`）。 |
-| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列（含主題選單與忙碌指示）與導覽；匯出期間停用設定頁並隱藏更新提示。 |
+| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列（含主題選單與忙碌指示）、導覽與版本連結；匯出期間停用設定頁並隱藏更新提示。 |
 | `Components/Pages/Export.razor` | 匯出頁（`/`），包含連線、匯出設定檔、進階選項與診斷資訊。 |
 | `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。 |
+| `Components/Pages/About.razor` | 關於頁（`/about`），以 DesktopKit 的 `AboutSection` 呈現版本、診斷資訊與第三方授權清單。 |
 
 ### UI 元件庫與主題
 
@@ -647,7 +650,7 @@ dotnet publish .\src\SchemaExporter.Cli\SchemaExporter.Cli.csproj `
   -o .\artifacts\publish\cli
 ```
 
-輸出目錄包含 `CloudyWing.SchemaExporter.Cli.exe` 與出廠範本 `appsettings.json`。發布結果有兩種取得方式：
+輸出目錄包含 `CloudyWing.SchemaExporter.Cli.exe`、出廠範本 `appsettings.json` 與 `THIRD-PARTY-NOTICES.md`。發布結果有兩種取得方式：
 
 - 安裝版的 `tools\` 子目錄，例如 `%LocalAppData%\CloudyWing.SchemaExporter\current\tools\CloudyWing.SchemaExporter.Cli.exe`（推測：依 Velopack 預設安裝位置）。
 - GitHub Release 的 `CloudyWing.SchemaExporter.Cli-<tag>-win-x64.zip`，解壓縮即可執行，不需要安裝 Desktop。

@@ -45,6 +45,12 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
         UpdateEngine.CurrentVersion.Returns("1.0.0");
         Context.Services.AddSingleton(new AtomicFileStore(directory.Path));
         Context.Services.AddSingleton(UpdateEngine);
+        Context.Services.AddSingleton(new UserDataDirectory(
+            "CloudyWing.SchemaExporter",
+            new UserDataDirectoryOptions { RootOverride = directory.Path }
+        ));
+        Context.Services.AddSingleton(Substitute.For<IClipboardService>());
+        Context.Services.AddSingleton(Substitute.For<IExternalLauncher>());
         // 更新與忙碌協調沿用正式註冊，只把引擎換成替身，避免測試連網。
         Context.Services.AddSchemaExporterUpdates();
         Context.Services.AddSingleton(provider => new ExportWorkspace(

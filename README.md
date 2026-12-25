@@ -115,3 +115,5 @@ dotnet test .\tests\SchemaExporter.Desktop.UITests\SchemaExporter.Desktop.UITest
 ## 授權
 
 本專案採用 MIT 授權，詳見 [LICENSE.md](LICENSE.md)。
+
+隨程式散布的第三方元件依各自的授權條款使用，清單與授權全文見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。使用本程式即表示同意所附的第三方條款。

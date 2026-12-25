@@ -11,7 +11,7 @@ using FlaUI.UIA3;
 namespace CloudyWing.SchemaExporter.Desktop.UITests;
 
 /// <summary>
-/// 以 FlaUI 驗證 Desktop 的啟動、引數、主題、舊資料轉換、原生對話框、單一執行個體、視窗位置、更新卡片與匯出中關閉。
+/// 以 FlaUI 驗證 Desktop 的啟動、引數、主題、舊資料轉換、原生對話框、單一執行個體、視窗位置、更新卡片、匯出中關閉與關於頁。
 /// </summary>
 /// <remarks>
 /// 需要 Windows 桌面 session 與 WebView2 Runtime，預設不執行，以
@@ -330,6 +330,39 @@ public sealed class DesktopSmokeTests {
     }
 
     [Test]
+    public async Task About_WhenOpenedFromNavigation_ShowsDiagnosticActionsAsync() {
+        int port = GetFreePort();
+        DesktopAppSession session = Sandbox.LaunchWithRemoteDebugging(port);
+        session.MainWindow.WaitForEnabledButton("開始匯出");
+
+        await OpenAboutAsync(session, port);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(session.MainWindow.WaitForEnabledButton("複製診斷資訊"), Is.Not.Null);
+            Assert.That(session.MainWindow.WaitForName("開啟記錄資料夾"), Is.Not.Null);
+            Assert.That(session.MainWindow.WaitForName("開啟資料資料夾"), Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public async Task About_WhileExporting_CanBeOpenedAsync() {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        Sandbox.WriteUserConfig(((IPEndPoint)listener.LocalEndpoint).Port, connectTimeoutSeconds: 120);
+        int port = GetFreePort();
+        DesktopAppSession session = Sandbox.LaunchWithRemoteDebugging(port);
+        session.WaitForElement("設定", ControlType.Hyperlink);
+        await InvokeButtonDeliveringClickAsync(session, port, "開始匯出");
+        WindowQueries.WaitUntil(listener.Pending, "匯出應連到測試監聽器。");
+        using TcpClient client = listener.AcceptTcpClient();
+
+        await OpenAboutAsync(session, port);
+
+        Assert.That(session.MainWindow.WaitForEnabledButton("複製診斷資訊"), Is.Not.Null);
+        Assert.That(Sandbox.Close(session), Is.True);
+    }
+
+    [Test]
     public async Task Close_WhileExporting_CancelsAndExitsAsync() {
         // 接受連線但不回應，讓匯出停在連線階段。
         using TcpListener listener = new(IPAddress.Loopback, 0);
@@ -390,6 +423,12 @@ public sealed class DesktopSmokeTests {
     private static Task OpenSettingsAsync(DesktopAppSession session, int port) {
         return InvokeDeliveringClickAsync(
             port, "設定", () => session.WaitForElement("設定", ControlType.Hyperlink).Patterns.Invoke.Pattern.Invoke()
+        );
+    }
+
+    private static Task OpenAboutAsync(DesktopAppSession session, int port) {
+        return InvokeDeliveringClickAsync(
+            port, "關於", () => session.WaitForElement("關於", ControlType.Hyperlink).Patterns.Invoke.Pattern.Invoke()
         );
     }
 

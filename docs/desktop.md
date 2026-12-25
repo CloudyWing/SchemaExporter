@@ -1,8 +1,8 @@
 # Desktop 版操作說明
 
-Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 Blazor Hybrid 介面（底層為 WebView2），不啟動本機 Web Server。介面分為「匯出」與「設定」兩頁，設定與 CLI 共用 `%LocalAppData%\SchemaExporter\appsettings.json`。
+Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 Blazor Hybrid 介面（底層為 WebView2），不啟動本機 Web Server。介面分為「匯出」「設定」「關於」三頁，設定與 CLI 共用 `%LocalAppData%\SchemaExporter\appsettings.json`。
 
-介面採用 MudBlazor 元件。左側導覽可用 AppBar 的選單按鈕收合。
+介面採用 MudBlazor 元件。左側導覽可用標題列的選單按鈕收合；導覽下方顯示目前版本，按下會開啟「關於」頁。
 
 主題可從標題列的主題選單或設定頁的「外觀」區塊切換。
 
@@ -51,7 +51,7 @@ Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 B
 
 ### 開始匯出與取消
 
-「開始匯出」在連線、匯出設定檔與輸出資料夾都已填寫時才可按下。匯出期間表單鎖定、設定頁停用，按鈕改為「取消匯出」，標題列顯示「匯出資料庫結構」忙碌指示，電腦不會自動進入睡眠（螢幕仍依系統設定關閉）。取消後狀態區會提示輸出資料夾可能留有未完成的檔案，代表本次匯出只完成一部分。
+「開始匯出」在連線、匯出設定檔與輸出資料夾都已填寫時才可按下。匯出期間表單鎖定、設定頁停用，按鈕改為「取消匯出」，標題列顯示「匯出資料庫結構」忙碌指示，電腦不會自動進入睡眠（螢幕仍依系統設定關閉）。「關於」頁在匯出期間仍可開啟。取消後狀態區會提示輸出資料夾可能留有未完成的檔案，代表本次匯出只完成一部分。
 
 匯出中關閉視窗時，程式會取消匯出並最多等待 30 秒；逾時仍未停止時視窗重新顯示、程式繼續執行，可稍後再關閉。
 
@@ -131,6 +131,14 @@ Excel、manifest、JSON、Markdown、snapshot 與 diff 檔都先寫入同一資�
 顏色以 `#RRGGBB` 輸入，例如 `#DDEBF7`；留空表示無色。格式不符時欄位會顯示提示，按「儲存」時也會被拒絕，錯誤訊息顯示在頁面下方，不會寫入設定檔。未勾選「啟用隔行底色」時，隔行的兩個色碼欄位不檢查，可以照常儲存，重新勾選後才會檢查。
 
 列印版面固定為 A4 橫向、寬度一頁，沒有設定項目，詳見「[Schema.ExcelStyle](configuration.md#schemaexcelstyle)」。
+
+---
+
+## 關於頁
+
+- 顯示應用程式版本與診斷資訊（版本、作業系統、.NET 版本、記錄資料夾）。「複製診斷資訊」把這些內容複製到剪貼簿。
+- 「開啟記錄資料夾」與「開啟資料資料夾」以檔案總管開啟對應的資料夾。資料資料夾存放 `appsettings.json`。
+- 「授權與第三方聲明」列出隨程式散布的第三方元件與授權全文，可逐項或全部展開。同樣的內容也收錄在安裝目錄的 `THIRD-PARTY-NOTICES.md`。
 
 ---
 
