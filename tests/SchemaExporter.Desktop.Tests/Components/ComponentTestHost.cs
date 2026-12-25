@@ -54,7 +54,8 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
             Prompt,
             Substitute.For<IFileDialogService>(),
             launcher,
-            provider.GetRequiredService<IBusyCoordinator>()
+            provider.GetRequiredService<IBusyCoordinator>(),
+            provider.GetRequiredService<IOperationTracker>()
         ));
         Context.Services.AddSingleton(new SettingsWorkspace(SettingsService, Protector));
         ThemeFilePath = Path.Combine(directory.Path, "theme.json");

@@ -1,12 +1,17 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using ClosedXML.Excel;
 using CloudyWing.DesktopKit.Core;
+using CloudyWing.DesktopKit.Wpf;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.Exporting.Snapshots;
 using CloudyWing.SchemaExporter.Core.SchemaProviders;
+using CloudyWing.SchemaExporter.Desktop.Hosting;
 using CloudyWing.SchemaExporter.Desktop.State;
 using CloudyWing.SchemaExporter.Infrastructure.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace CloudyWing.SchemaExporter.Desktop.Tests.State;
@@ -774,6 +779,100 @@ public sealed class ExportWorkspaceTests {
         }
     }
 
+    [TestCase("success")]
+    [TestCase("failure")]
+    [TestCase("cancel")]
+    public async Task ExportAsync_WhileExporting_TracksNamedOperationAndPreventsSleepAsync(string outcome) {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        using ExportSleepPreventionService sleepPrevention = new(coordinator, NullLogger<SleepPreventionGuard>.Instance);
+        await sleepPrevention.StartAsync(CancellationToken.None);
+        IReadOnlyList<string> namesDuringExport = [];
+        bool isKeyActiveDuringExport = false;
+        bool isPreventingSleepDuringExport = false;
+        ExportWorkspace? sut = null;
+        IDatabaseSchemaProviderFactory providerFactory = CreateLeaseProviderFactory(async token => {
+            namesDuringExport = [.. coordinator.GetActivity().TrackedOperations.Select(x => x.DisplayName)];
+            isKeyActiveDuringExport = coordinator.IsKeyActive("export");
+            isPreventingSleepDuringExport = sleepPrevention.IsPreventingSleep;
+            if (outcome == "failure") {
+                throw new TimeoutException("timeout");
+            }
+
+            if (outcome == "cancel") {
+                sut!.CancelExport();
+                await Task.Delay(Timeout.Infinite, token);
+            }
+        });
+        sut = await CreateInitializedWorkspaceAsync(directory.Path, providerFactory, coordinator);
+
+        await sut.ExportAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(namesDuringExport, Is.EqualTo(new[] { "匯出資料庫結構" }));
+            Assert.That(isKeyActiveDuringExport, Is.True);
+            Assert.That(isPreventingSleepDuringExport, Is.True);
+            Assert.That(coordinator.GetActivity().TrackedOperations, Is.Empty);
+            Assert.That(sleepPrevention.IsPreventingSleep, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhileExporting_ReportsProgressToTrackedOperationAsync() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        TrackedOperationSnapshot? snapshot = null;
+        IDatabaseSchemaProviderFactory providerFactory = CreateLeaseProviderFactory(_ => {
+            snapshot = coordinator.GetActivity().TrackedOperations.Single();
+            return Task.CompletedTask;
+        });
+        ExportWorkspace sut = await CreateInitializedWorkspaceAsync(directory.Path, providerFactory, coordinator);
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        // Progress<T> 投遞到建立當下的同步內容；就地執行使讀取物件清單時的進度確定已送達。
+        SynchronizationContext.SetSynchronizationContext(new InlineSynchronizationContext());
+        Task export;
+        try {
+            export = sut.ExportAsync();
+        } finally {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        await export;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(snapshot?.Percent, Is.EqualTo(10));
+            Assert.That(snapshot?.Detail, Is.EqualTo("正在連線資料庫並載入物件清單..."));
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenProgressArrivesAfterExportEnded_KeepsStatusAsync() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        BusyCoordinator coordinator = new();
+        ExportWorkspace sut = await CreateInitializedWorkspaceAsync(
+            directory.Path,
+            CreateLeaseProviderFactory(_ => Task.CompletedTask),
+            coordinator
+        );
+        QueuedSynchronizationContext context = new();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        Task export;
+        try {
+            // Progress<T> 把回報投遞到建立當下的同步內容；先佇列起來，匯出結束後才送達。
+            export = sut.ExportAsync();
+            context.RunUntilCompleted(export);
+        } finally {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        string statusAtEnd = sut.StatusMessage;
+
+        Assert.That(context.DeferredCount, Is.Positive);
+        Assert.DoesNotThrow(context.RunDeferred);
+        Assert.That(sut.StatusMessage, Is.EqualTo(statusAtEnd));
+    }
+
     private static async Task<ExportWorkspace> CreateInitializedWorkspaceAsync(
         string exportPath,
         IDatabaseSchemaProviderFactory providerFactory,
@@ -827,6 +926,7 @@ public sealed class ExportWorkspaceTests {
             new SchemaSnapshotDiffService(),
             resolvedLauncher
         );
+        IBusyCoordinator resolvedCoordinator = busyCoordinator ?? new BusyCoordinator();
         return new ExportWorkspace(
             settingsService,
             exportOrchestrator,
@@ -834,7 +934,8 @@ public sealed class ExportWorkspaceTests {
             promptService ?? Substitute.For<IPromptService>(),
             fileDialogService ?? Substitute.For<IFileDialogService>(),
             resolvedLauncher,
-            busyCoordinator ?? new BusyCoordinator()
+            resolvedCoordinator,
+            (IOperationTracker)resolvedCoordinator
         );
     }
 
@@ -912,5 +1013,50 @@ public sealed class ExportWorkspaceTests {
         return new ExportProfile {
             Name = name
         };
+    }
+
+    private sealed class InlineSynchronizationContext : SynchronizationContext {
+        public override void Post(SendOrPostCallback d, object? state) {
+            SynchronizationContext? previous = Current;
+            SetSynchronizationContext(this);
+            try {
+                d(state);
+            } finally {
+                SetSynchronizationContext(previous);
+            }
+        }
+    }
+
+    // 進度回報另外佇列、其餘延續立即依序執行，使進度確定在匯出結束後才送達。
+    private sealed class QueuedSynchronizationContext : SynchronizationContext {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> continuations = [];
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> deferred = new();
+
+        public int DeferredCount => deferred.Count;
+
+        public override void Post(SendOrPostCallback d, object? state) {
+            if (d.Target is IProgress<ExportProgress>) {
+                deferred.Enqueue((d, state));
+            } else {
+                continuations.Add((d, state));
+            }
+        }
+
+        public void RunUntilCompleted(Task task) {
+            Stopwatch elapsed = Stopwatch.StartNew();
+            while (!task.IsCompleted && elapsed.Elapsed < TimeSpan.FromSeconds(10)) {
+                if (continuations.TryTake(out (SendOrPostCallback Callback, object? State) item, 50)) {
+                    item.Callback(item.State);
+                }
+            }
+
+            Assert.That(task.IsCompleted, Is.True);
+        }
+
+        public void RunDeferred() {
+            while (deferred.TryDequeue(out (SendOrPostCallback Callback, object? State) item)) {
+                item.Callback(item.State);
+            }
+        }
     }
 }

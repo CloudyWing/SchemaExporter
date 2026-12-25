@@ -48,6 +48,19 @@ public sealed class DesktopAppOptionsFactoryTests {
     }
 
     [Test]
+    public void Create_Always_LimitsSessionEndingShutdownToFourSeconds() {
+        DesktopAppOptions options = DesktopAppOptionsFactory.Create(null);
+        WindowCloseOptions close = new();
+
+        options.MainWindow.CloseController.Configure!(close, null!);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(close.SessionEndingShutdownTimeout, Is.EqualTo(TimeSpan.FromSeconds(4)));
+            Assert.That(close.ShutdownTimeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
+        }
+    }
+
+    [Test]
     public void Create_WhenRedirected_IsolatesDirectoryInstanceNameAndVelopack() {
         using TemporaryDirectory directory = TemporaryDirectory.Create();
 

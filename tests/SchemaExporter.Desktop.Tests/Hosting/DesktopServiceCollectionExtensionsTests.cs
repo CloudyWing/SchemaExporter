@@ -41,6 +41,7 @@ public sealed class DesktopServiceCollectionExtensionsTests {
             Assert.That(provider.GetRequiredService<IPromptPresenterRegistry>(), Is.Not.Null);
             Assert.That(provider.GetRequiredService<IFileDialogService>(), Is.Not.Null);
             Assert.That(provider.GetServices<IHostedService>().First(), Is.InstanceOf<LegacyDataMigrationService>());
+            Assert.That(provider.GetServices<IHostedService>().OfType<ExportSleepPreventionService>(), Has.Exactly(1).Items);
             Assert.That(provider.GetRequiredService<IUpdateService>(), Is.Not.Null);
             Assert.That(provider.GetRequiredService<IUpdatePreferenceStore>(), Is.InstanceOf<FileUpdatePreferenceStore>());
             Assert.That(provider.GetRequiredService<IUpdateApplyGate>(), Is.InstanceOf<BusyCoordinatorUpdateApplyGate>());

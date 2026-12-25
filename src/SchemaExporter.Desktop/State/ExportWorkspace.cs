@@ -14,6 +14,11 @@ namespace CloudyWing.SchemaExporter.Desktop.State;
 /// 公開方法應由 Blazor Renderer 執行緒呼叫，內部 await 不使用 <c>ConfigureAwait(false)</c>，讓狀態變更都回到 Renderer 執行緒。
 /// </remarks>
 internal sealed class ExportWorkspace {
+    /// <summary>
+    /// 匯出作業的作業鍵，供防止睡眠等依作業鍵觀察匯出狀態的服務使用。
+    /// </summary>
+    internal const string ExportOperationKey = "export";
+
     private readonly ISettingsService settingsService;
     private readonly SchemaExportOrchestrator exportOrchestrator;
     private readonly SchemaExportRequestResolver requestResolver;
@@ -21,6 +26,7 @@ internal sealed class ExportWorkspace {
     private readonly IFileDialogService fileDialogService;
     private readonly IOutputFolderLauncher outputFolderLauncher;
     private readonly IBusyCoordinator busyCoordinator;
+    private readonly IOperationTracker operationTracker;
     private SchemaOptions schemaOptions = new() { ExportPath = "" };
     private CancellationTokenSource? currentExportCancellation;
     private volatile bool isAcceptingProgress;
@@ -35,7 +41,8 @@ internal sealed class ExportWorkspace {
     /// <param name="promptService">畫面內提示服務，負責 Snackbar 與錯誤對話框。</param>
     /// <param name="fileDialogService">原生檔案選擇對話框服務。</param>
     /// <param name="outputFolderLauncher">開啟輸出資料夾的 Shell 服務。</param>
-    /// <param name="busyCoordinator">登記進行中的匯出，讓關閉視窗與套用更新知道目前忙碌。</param>
+    /// <param name="busyCoordinator">忙碌協調器，用於判斷取消是否來自關閉視窗或重新啟動。</param>
+    /// <param name="operationTracker">以具名作業登記進行中的匯出與進度，讓關閉視窗、套用更新與忙碌指示知道目前忙碌。</param>
     public ExportWorkspace(
         ISettingsService settingsService,
         SchemaExportOrchestrator exportOrchestrator,
@@ -43,7 +50,8 @@ internal sealed class ExportWorkspace {
         IPromptService promptService,
         IFileDialogService fileDialogService,
         IOutputFolderLauncher outputFolderLauncher,
-        IBusyCoordinator busyCoordinator
+        IBusyCoordinator busyCoordinator,
+        IOperationTracker operationTracker
     ) {
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(exportOrchestrator);
@@ -52,6 +60,7 @@ internal sealed class ExportWorkspace {
         ArgumentNullException.ThrowIfNull(fileDialogService);
         ArgumentNullException.ThrowIfNull(outputFolderLauncher);
         ArgumentNullException.ThrowIfNull(busyCoordinator);
+        ArgumentNullException.ThrowIfNull(operationTracker);
 
         this.settingsService = settingsService;
         this.exportOrchestrator = exportOrchestrator;
@@ -60,6 +69,7 @@ internal sealed class ExportWorkspace {
         this.fileDialogService = fileDialogService;
         this.outputFolderLauncher = outputFolderLauncher;
         this.busyCoordinator = busyCoordinator;
+        this.operationTracker = operationTracker;
     }
 
     /// <summary>
@@ -381,8 +391,9 @@ internal sealed class ExportWorkspace {
             connectionStringForRedaction = request.Connection.ConnectionString;
 
             ExportResult result;
-            await using IOperationLease lease = await busyCoordinator.BeginOperationAsync(
-                new BusyOperationOptions { Key = "export" },
+            await using ITrackedOperation lease = await operationTracker.BeginTrackedOperationAsync(
+                "匯出資料庫結構",
+                new TrackedOperationOptions { Key = ExportOperationKey },
                 cancellation.Token
             );
             // 關閉視窗或重新啟動時協調器取消租約，併入使用者取消的同一個來源。
@@ -391,7 +402,7 @@ internal sealed class ExportWorkspace {
             try {
                 result = await exportOrchestrator.ExportAsync(
                     request,
-                    new Progress<ExportProgress>(UpdateProgress),
+                    new Progress<ExportProgress>(progress => UpdateProgress(lease, progress)),
                     cancellation.Token
                 );
             } finally {
@@ -590,12 +601,13 @@ internal sealed class ExportWorkspace {
         return fallbackProfile;
     }
 
-    private void UpdateProgress(ExportProgress progress) {
+    private void UpdateProgress(ITrackedOperation operation, ExportProgress progress) {
         // Progress<T> 以投遞方式回報，匯出結束後才送達的進度不可蓋掉完成或取消訊息。
         if (!isAcceptingProgress) {
             return;
         }
 
+        operation.ReportProgress(progress.PercentComplete, progress.Message);
         StatusMessage = progress.Message;
         StatusKind = StatusKind.Info;
         ProgressPercent = progress.PercentComplete ?? ProgressPercent;
