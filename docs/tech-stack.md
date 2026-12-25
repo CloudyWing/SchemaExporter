@@ -130,8 +130,7 @@ WebView2 在工作階段解鎖、睡眠喚醒、顯示設定變更或處理序�
 | 檔案 | 說明 |
 | --- | --- |
 | `Components/App.razor` | 根元件：以 DesktopKit 的 `DesktopKitThemeProvider` 套用主題、`AppShell` 提供提示，以及 Router（預設版面為 `MainLayout`）。 |
-| `Components/AppTheme.cs` | MudBlazor 色盤。 |
-| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列與導覽；匯出期間停用設定頁並隱藏更新提示。 |
+| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列（含主題選單與忙碌指示）與導覽；匯出期間停用設定頁並隱藏更新提示。 |
 | `Components/Pages/Export.razor` | 匯出頁（`/`），包含連線、匯出設定檔、進階選項與診斷資訊。 |
 | `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。 |
 
@@ -139,7 +138,7 @@ WebView2 在工作階段解鎖、睡眠喚醒、顯示設定變更或處理序�
 
 介面使用 MudBlazor 元件（`MudSelect`、`MudTextField`、`MudExpansionPanel`、`MudTabs`、`MudTable` 等），與 CloudyWing 的另一個桌面工具 AiAccountManager 採用相同的套件與配色，讓同系列工具外觀一致：
 
-- `Components/AppTheme.cs` 定義色盤。淺色主色為紅色 `#dc2626`，深色主色為橘色 `#fb923c`。
+- 色盤與正體中文字型堆疊由 `Components/App.razor` 的 `DesktopKitThemeProvider` 套用。主色沿用 DesktopKit 預設（淺色紅色、深色橘色），`App.razor` 只指定次要色。
 - 主題模式（跟隨系統、淺色、深色）由 DesktopKit 的 `ThemeService` 管理，`FileThemePreferenceStore` 保存在 `%LocalAppData%\SchemaExporter\theme.json`。主題只影響 Desktop，因此不放進與 CLI 共用的 `appsettings.json`。
 - `wwwroot/index.html` 依序載入 `MudBlazor.min.css`、DesktopKit 的 `desktopkit.css` 與 `css/app.css`，都是隨套件打包的本機資源，不連外部 CDN。
 - `wwwroot/css/app.css` 只放本專案頁面的版面樣式（`field-with-actions`、`option-grid` 等），`content-card` 與 `page-stack` 等共用樣式由 `desktopkit.css` 提供。

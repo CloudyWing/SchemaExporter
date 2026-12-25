@@ -1,8 +1,4 @@
 /* 版面骨架與導覽樣式由 DesktopKit 的 desktopkit.css 提供，這裡只放本工具的樣式。 */
-body {
-    font-family: Roboto, Helvetica, Arial, "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
-}
-
 /* 欄位旁的操作按鈕與輸入框底線對齊。 */
 .field-with-actions {
     display: flex;
