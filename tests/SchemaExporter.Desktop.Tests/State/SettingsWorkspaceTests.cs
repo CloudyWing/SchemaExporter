@@ -65,6 +65,118 @@ public sealed class SettingsWorkspaceTests {
         }
     }
 
+    [TestCase("connection")]
+    [TestCase("connectionString")]
+    [TestCase("encryption")]
+    [TestCase("profile")]
+    [TestCase("redaction")]
+    [TestCase("excelStyle")]
+    public async Task HasUnsavedChanges_WhenFieldIsEditedAndRestored_FollowsContentAsync(string field) {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(CreateOptions()));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+        sut.AddProfile();
+        await sut.LoadAsync();
+        bool afterLoad = sut.HasUnsavedChanges;
+
+        Action restore = Edit(sut, field);
+        bool afterEdit = sut.HasUnsavedChanges;
+        restore();
+        bool afterRestore = sut.HasUnsavedChanges;
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(afterLoad, Is.False);
+            Assert.That(afterEdit, Is.True);
+            Assert.That(afterRestore, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task HasUnsavedChanges_WhenNullNameIsTypedAndCleared_IsFalseAsync() {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(new SchemaOptions {
+            ExportPath = @"C:\Exports",
+            Connections = [new SchemaConnection { Name = null!, ConnectionString = "Server=a;" }],
+            ExportProfiles = [new ExportProfile { Name = null! }]
+        }));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+
+        sut.Connections[0].Name = "Renamed";
+        sut.Connections[0].Name = "";
+        sut.Profiles[0].Name = "Renamed";
+        sut.Profiles[0].Name = "";
+
+        Assert.That(sut.HasUnsavedChanges, Is.False);
+    }
+
+    [Test]
+    public async Task HasUnsavedChanges_AfterSuccessfulSave_IsFalseAsync() {
+        SchemaOptions options = CreateOptions();
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromResult(options));
+        settingsService.StubUpdate(_ => { });
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+        await sut.LoadAsync();
+        sut.RedactionReplacementText = "changed";
+
+        bool saved = await sut.SaveAsync();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(saved, Is.True, sut.ErrorMessage);
+            Assert.That(sut.HasUnsavedChanges, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task HasUnsavedChanges_WhenLoadFails_IsFalseAsync() {
+        ISettingsService settingsService = Substitute.For<ISettingsService>();
+        settingsService.ReadAsync().Returns(Task.FromException<SchemaOptions>(new InvalidOperationException("格式無效")));
+        SettingsWorkspace sut = new(settingsService, CreateProtector());
+
+        await sut.LoadAsync();
+
+        Assert.That(sut.HasUnsavedChanges, Is.False);
+    }
+
+    private static Action Edit(SettingsWorkspace sut, string field) {
+        switch (field) {
+            case "connection": {
+                EditableConnection connection = sut.Connections[0];
+                string name = connection.Name;
+                connection.Name = "Renamed";
+                return () => connection.Name = name;
+            }
+            case "connectionString": {
+                EditableConnection connection = sut.Connections[0];
+                string value = connection.ConnectionString;
+                connection.ConnectionString = "Server=changed;";
+                return () => connection.ConnectionString = value;
+            }
+            case "encryption": {
+                EditableConnection connection = sut.Connections[0];
+                bool value = connection.IsEncrypted;
+                connection.IsEncrypted = !value;
+                return () => connection.IsEncrypted = value;
+            }
+            case "profile": {
+                sut.AddProfile();
+                return () => sut.RemoveSelectedProfile();
+            }
+            case "redaction": {
+                string value = sut.SensitiveNamePatternsText;
+                sut.SensitiveNamePatternsText = value + "x";
+                return () => sut.SensitiveNamePatternsText = value;
+            }
+            default: {
+                string? value = sut.ExcelStyle.HeaderBackgroundColor;
+                sut.ExcelStyle.HeaderBackgroundColor = "#000001";
+                return () => sut.ExcelStyle.HeaderBackgroundColor = value;
+            }
+        }
+    }
+
     [TestCase(ExcelStylePresetKind.RedOrange, "#C00000", "#FFFFFF", "#FCE4D6", "#C00000", true, "#FCE4D6", "#F4B183", "#000000", false)]
     [TestCase(ExcelStylePresetKind.LightBlue, "#DDEBF7", "#000000", null, "#000000", false, null, null, "#000000", false)]
     [TestCase(ExcelStylePresetKind.DarkBlue, "#1F4E79", "#FFFFFF", "#DDEBF7", "#000000", false, null, null, "#000000", false)]

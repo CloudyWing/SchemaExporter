@@ -21,6 +21,11 @@ internal sealed class SettingsWorkspace {
     private string loadedSections = "";
 
     /// <summary>
+    /// 載入或上次儲存時的編輯內容，用來判斷是否有未儲存的修改。含明文連線字串，只保存在記憶體。
+    /// </summary>
+    private string savedSnapshot = "";
+
+    /// <summary>
     /// 初始化 <see cref="SettingsWorkspace"/> 類別的新執行個體。
     /// </summary>
     /// <param name="settingsService">設定檔存取服務。</param>
@@ -94,6 +99,11 @@ internal sealed class SettingsWorkspace {
     public bool IsLoaded { get; private set; }
 
     /// <summary>
+    /// 取得一個值，用以指出編輯中的內容是否與載入或上次儲存時不同。尚未成功載入時為 <see langword="false"/>。
+    /// </summary>
+    public bool HasUnsavedChanges => IsLoaded && !string.Equals(CreateSnapshot(), savedSnapshot, StringComparison.Ordinal);
+
+    /// <summary>
     /// 從設定檔載入設定，捨棄尚未儲存的編輯。不驗證內容，驗證在儲存時進行。
     /// </summary>
     /// <returns>代表非同步作業的工作。</returns>
@@ -125,6 +135,7 @@ internal sealed class SettingsWorkspace {
 
         ErrorMessage = null;
         IsLoaded = true;
+        savedSnapshot = CreateSnapshot();
     }
 
     /// <summary>
@@ -146,6 +157,9 @@ internal sealed class SettingsWorkspace {
         if (!IsLoaded) {
             return false;
         }
+
+        // 寫入期間畫面仍可能被編輯，比對基準取自開始儲存時的內容。
+        string savingSnapshot = CreateSnapshot();
 
         // 共用驗證器的訊息以設定鍵名指出欄位，供命令列使用者對照設定檔；設定頁改用欄位的提示文字。
         ExcelStyleOptions excelStyle = BuildExcelStyleOptions();
@@ -180,6 +194,7 @@ internal sealed class SettingsWorkspace {
             });
 
             loadedSections = SerializeOwnedSections(saved);
+            savedSnapshot = savingSnapshot;
             ErrorMessage = null;
             return true;
         } catch (SettingsChangedException) {
@@ -276,6 +291,36 @@ internal sealed class SettingsWorkspace {
         )) {
             connection.ExportProfileName = name;
         }
+    }
+
+    // 加密結果每次不同，因此比對明文與是否加密，不比對實際寫入的值。
+    private string CreateSnapshot() {
+        return JsonSerializer.Serialize(new {
+            Connections = Connections.Select(x => new {
+                Name = NormalizeText(x.Name),
+                x.DatabaseType,
+                ConnectionString = NormalizeText(x.ConnectionString),
+                ExportProfileName = NormalizeText(x.ExportProfileName),
+                x.IsEncrypted
+            }),
+            Profiles = Profiles.Select(x => new {
+                Name = NormalizeText(x.Name),
+                x.IncludeViews,
+                IncludeSchemas = NormalizeText(x.IncludeSchemasText),
+                ExcludeSchemas = NormalizeText(x.ExcludeSchemasText),
+                IncludeObjects = NormalizeText(x.IncludeObjectsText),
+                ExcludeObjects = NormalizeText(x.ExcludeObjectsText)
+            }),
+            RedactionEnabled,
+            RedactionReplacementText = NormalizeText(RedactionReplacementText),
+            SensitiveNamePatterns = NormalizeText(SensitiveNamePatternsText),
+            SensitiveTextPatterns = NormalizeText(SensitiveTextPatternsText),
+            ExcelStyle = BuildExcelStyleOptions()
+        });
+    }
+
+    private static string NormalizeText(string? value) {
+        return value?.ReplaceLineEndings("\n") ?? "";
     }
 
     private static string SerializeOwnedSections(SchemaOptions options) {

@@ -113,6 +113,58 @@
     overflow: auto;
 }
 
+/* 鍵盤聚焦的欄位捲動到可視範圍時，避開固定在底部的動作列。 */
+html {
+    scroll-padding-block-end: 6rem;
+}
+
+.settings-tabs .mud-tab {
+    text-transform: none;
+}
+
+/* z-index 低於 MudBlazor popover，下拉清單仍顯示在動作列上方。 */
+.settings-actions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: grid;
+    gap: 0.5rem;
+    padding-block: 0.75rem;
+    background: var(--mud-palette-background);
+    border-block-start: 1px solid var(--mud-palette-divider);
+}
+
+.settings-actions-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.color-field {
+    align-items: flex-start;
+}
+
+.color-swatch {
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-block-start: 0.5rem;
+    padding: 0.25rem;
+    background: transparent;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+    cursor: pointer;
+}
+
+.color-swatch:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.color-swatch.is-empty::-webkit-color-swatch {
+    background-image: linear-gradient(to top right, transparent 46%, #d32f2f 46%, #d32f2f 54%, transparent 54%);
+}
+
 @media (max-width: 760px) {
     .split {
         grid-template-columns: minmax(0, 1fr);

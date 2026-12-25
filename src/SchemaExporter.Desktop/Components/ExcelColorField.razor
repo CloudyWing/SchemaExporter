@@ -1,0 +1,48 @@
+<div class="field-with-actions color-field">
+    <MudTextField T="string"
+                  Label="@Label"
+                  Value="@Value"
+                  ValueChanged="ValueChanged"
+                  Immediate="true"
+                  Placeholder="#RRGGBB"
+                  Disabled="Disabled"
+                  HelperText="@(Disabled ? "勾選啟用後才能設定" : "留空表示無色")"
+                  Error="@(!Disabled && !ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Value)))"
+                  ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+    <input type="color"
+           class="@(SwatchColor is null ? "color-swatch is-empty" : "color-swatch")"
+           value="@(SwatchColor ?? "#ffffff")"
+           aria-label="@($"選擇{Label}")"
+           title="@(SwatchColor is null ? "無色" : null)"
+           disabled="@Disabled"
+           @onchange="OnSwatchChangedAsync" />
+</div>
+
+@code {
+    [Parameter]
+    [EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    // 文字欄位是唯一的值來源；空白或格式不符時色塊沒有可顯示的顏色。
+    private string? SwatchColor {
+        get {
+            string? normalized = ExcelStyleOptions.NormalizeColor(Value);
+            return normalized is not null && ExcelStyleOptions.IsValidColor(normalized)
+                ? normalized.ToLowerInvariant()
+                : null;
+        }
+    }
+
+    private Task OnSwatchChangedAsync(ChangeEventArgs args) {
+        return ValueChanged.InvokeAsync(ExcelStyleOptions.NormalizeColor(args.Value as string));
+    }
+}

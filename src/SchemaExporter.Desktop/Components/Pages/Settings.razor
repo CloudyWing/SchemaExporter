@@ -3,31 +3,12 @@
 @inject SettingsWorkspace Workspace
 @inject ExportWorkspace ExportWorkspace
 @inject NavigationManager Navigation
-@inject ThemeService ThemeService
+@inject IPromptService Prompt
 @inject IScrollManager ScrollManager
 
 <MudStack Spacing="4" Class="page-stack">
-    <div class="page-heading">
-        <MudText Typo="Typo.h4">設定</MudText>
-        <MudTooltip Text="設定檔位置：%LocalAppData%\SchemaExporter\appsettings.json">
-            @* tabindex 讓鍵盤可以聚焦這段文字，MudTooltip 在聚焦時同樣會顯示設定檔位置。 *@
-            <MudText Typo="Typo.body2" Class="mud-text-secondary settings-file-hint" tabindex="0">Desktop 與命令列工具共用這份設定。</MudText>
-        </MudTooltip>
-    </div>
-
-    <MudPaper Elevation="0" Outlined="true" Class="content-card">
-        <MudStack Spacing="3">
-            <MudText Typo="Typo.h6">外觀</MudText>
-            <MudSelect T="ThemeMode" Label="主題" Value="@ThemeService.Mode" ValueChanged="SetThemeAsync" HelperText="選擇後立即套用，不需按「儲存」。">
-                <MudSelectItem T="ThemeMode" Value="@ThemeMode.System">跟隨系統</MudSelectItem>
-                <MudSelectItem T="ThemeMode" Value="@ThemeMode.Light">淺色</MudSelectItem>
-                <MudSelectItem T="ThemeMode" Value="@ThemeMode.Dark">深色</MudSelectItem>
-            </MudSelect>
-            @if (ThemeService.SaveErrorMessage is not null) {
-                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">@ThemeService.SaveErrorMessage</MudAlert>
-            }
-        </MudStack>
-    </MudPaper>
+    <PageHeading Title="設定" Description="Desktop 與命令列工具共用這份設定。設定檔位置可由「關於」頁的「開啟資料資料夾」開啟。" />
+    <NavigationLock OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
     @if (isLoading) {
         <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
@@ -38,7 +19,7 @@
         </MudAlert>
     } else {
         <MudPaper Elevation="0" Outlined="true">
-            <MudTabs Elevation="0" ApplyEffectsToContainer="true" TabPanelsClass="content-card" @bind-ActivePanelIndex="activeTabIndex">
+            <MudTabs Class="settings-tabs" Elevation="0" ApplyEffectsToContainer="true" TabPanelsClass="content-card" @bind-ActivePanelIndex="activeTabIndex">
                 <MudTabPanel Text="連線" Icon="@Icons.Material.Filled.Storage">
                     <div class="split">
                         <div class="list-pane">
@@ -81,7 +62,7 @@
                                                  @bind-Value="selected.IsEncrypted"
                                                  Color="Color.Primary"
                                                  Disabled="@selected.IsEnvironmentReference">
-                                        <span class="option-label">加密儲存<small>@(selected.IsEnvironmentReference ? "環境變數參照不需加密。" : "以 Windows DPAPI 加密，只有這台電腦的目前使用者能解開；複製設定檔到其他電腦需重新輸入。")</small></span>
+                                        <span class="option-label">加密儲存<small>@(selected.IsEnvironmentReference ? "環境變數參照不需加密。" : "加密後只有這台電腦的目前使用者能解開；複製設定檔到其他電腦需重新輸入。")</small></span>
                                     </MudCheckBox>
                                     <MudSelect T="string" Label="預設匯出設定檔" Value="@(selected.ExportProfileName ?? "")" ValueChanged="value => selected.ExportProfileName = string.IsNullOrWhiteSpace(value) ? null : value">
                                         <MudSelectItem T="string" Value="@("")">（使用第一個設定檔）</MudSelectItem>
@@ -161,23 +142,23 @@
 
                         <MudText Typo="Typo.h6">上色區域</MudText>
                         <div class="option-grid" role="group" aria-label="標題列">
-                            <MudTextField T="string" Label="標題列底色" @bind-Value="Workspace.ExcelStyle.HeaderBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.HeaderBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
-                            <MudTextField T="string" Label="標題列字色" @bind-Value="Workspace.ExcelStyle.HeaderFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.HeaderFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <ExcelColorField Label="標題列底色" @bind-Value="Workspace.ExcelStyle.HeaderBackgroundColor" />
+                            <ExcelColorField Label="標題列字色" @bind-Value="Workspace.ExcelStyle.HeaderFontColor" />
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.HeaderBold" Color="Color.Primary" Label="標題列粗體" />
                         </div>
                         <div class="option-grid" role="group" aria-label="標籤格">
-                            <MudTextField T="string" Label="標籤格底色" @bind-Value="Workspace.ExcelStyle.LabelBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.LabelBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
-                            <MudTextField T="string" Label="標籤格字色" @bind-Value="Workspace.ExcelStyle.LabelFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.LabelFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <ExcelColorField Label="標籤格底色" @bind-Value="Workspace.ExcelStyle.LabelBackgroundColor" />
+                            <ExcelColorField Label="標籤格字色" @bind-Value="Workspace.ExcelStyle.LabelFontColor" />
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.LabelBold" Color="Color.Primary" Label="標籤格粗體" />
                         </div>
                         <div class="option-grid" role="group" aria-label="隔行底色">
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.ZebraEnabled" Color="Color.Primary" Label="啟用隔行底色" />
-                            <MudTextField T="string" Label="隔行底色" @bind-Value="Workspace.ExcelStyle.ZebraBackgroundColor" Immediate="true" Placeholder="#RRGGBB" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" HelperText="@(Workspace.ExcelStyle.ZebraEnabled ? "留空表示無色" : "勾選啟用後才能設定")" Error="@(Workspace.ExcelStyle.ZebraEnabled && !ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.ZebraBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
-                            <MudTextField T="string" Label="隔行字色" @bind-Value="Workspace.ExcelStyle.ZebraFontColor" Immediate="true" Placeholder="#RRGGBB" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" HelperText="@(Workspace.ExcelStyle.ZebraEnabled ? "留空表示無色" : "勾選啟用後才能設定")" Error="@(Workspace.ExcelStyle.ZebraEnabled && !ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.ZebraFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <ExcelColorField Label="隔行底色" @bind-Value="Workspace.ExcelStyle.ZebraBackgroundColor" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" />
+                            <ExcelColorField Label="隔行字色" @bind-Value="Workspace.ExcelStyle.ZebraFontColor" Disabled="@(!Workspace.ExcelStyle.ZebraEnabled)" />
                         </div>
                         <div class="option-grid" role="group" aria-label="主鍵列">
-                            <MudTextField T="string" Label="主鍵列底色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBackgroundColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.PrimaryKeyBackgroundColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
-                            <MudTextField T="string" Label="主鍵列字色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyFontColor" Immediate="true" Placeholder="#RRGGBB" HelperText="留空表示無色" Error="@(!ExcelStyleOptions.IsValidColor(ExcelStyleOptions.NormalizeColor(Workspace.ExcelStyle.PrimaryKeyFontColor)))" ErrorText="請輸入 #RRGGBB 色碼，或留空。" />
+                            <ExcelColorField Label="主鍵列底色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBackgroundColor" />
+                            <ExcelColorField Label="主鍵列字色" @bind-Value="Workspace.ExcelStyle.PrimaryKeyFontColor" />
                             <MudCheckBox T="bool" @bind-Value="Workspace.ExcelStyle.PrimaryKeyBold" Color="Color.Primary" Label="主鍵列粗體" />
                         </div>
 
@@ -197,21 +178,27 @@
                 </MudTabPanel>
             </MudTabs>
         </MudPaper>
-
-        @if (Workspace.ErrorMessage is not null) {
-            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">@Workspace.ErrorMessage</MudAlert>
-        }
-
-        <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
-            <MudButton Variant="Variant.Text" OnClick="CancelAsync" Disabled="@isSaving">取消</MudButton>
-            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@isSaving">儲存</MudButton>
-        </MudStack>
     }
+
+    <AppearanceSettingsSection />
 
     @* 放在載入判斷之外，設定檔損毀時仍可更新程式。 *@
     <div id="updates">
         <UpdateSettingsPanel ReadyDescription="重新啟動後套用。尚未儲存的設定會遺失，請先儲存。" />
     </div>
+
+    @if (!isLoading && Workspace.IsLoaded) {
+        <div class="settings-actions">
+            @if (Workspace.ErrorMessage is not null) {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">@Workspace.ErrorMessage</MudAlert>
+            }
+
+            <div class="settings-actions-buttons">
+                <MudButton Variant="Variant.Text" OnClick="CancelAsync" Disabled="@isSaving">取消</MudButton>
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync" Disabled="@isSaving">儲存</MudButton>
+            </div>
+        </div>
+    }
 </MudStack>
 
 @code {
@@ -222,9 +209,9 @@
     private bool isSaving;
     private bool showConnectionString;
     private bool scrollToUpdatesPending;
+    private Task<bool>? leaveConfirmation;
 
     protected override async Task OnInitializedAsync() {
-        ThemeService.Changed += HandleThemeChanged;
         Navigation.LocationChanged += HandleLocationChanged;
         scrollToUpdatesPending = IsUpdatesLocation();
         await LoadAsync();
@@ -239,12 +226,7 @@
     }
 
     public void Dispose() {
-        ThemeService.Changed -= HandleThemeChanged;
         Navigation.LocationChanged -= HandleLocationChanged;
-    }
-
-    private void HandleThemeChanged() {
-        _ = InvokeAsync(StateHasChanged);
     }
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs args) {
@@ -258,8 +240,36 @@
         return new Uri(Navigation.Uri).Fragment == "#updates";
     }
 
-    private Task SetThemeAsync(ThemeMode mode) {
-        return ThemeService.SetModeAsync(mode);
+    // 同一頁的片段導覽（例如更新指示跳到更新區塊）不離開頁面，不詢問。
+    private async Task ConfirmLeaveAsync(LocationChangingContext context) {
+        Uri target = Navigation.ToAbsoluteUri(context.TargetLocation);
+        if (target.AbsolutePath == new Uri(Navigation.Uri).AbsolutePath) {
+            return;
+        }
+
+        if (isSaving) {
+            context.PreventNavigation();
+            return;
+        }
+
+        // 載入完成前工作區仍是上次的內容，這次進入頁面還沒有可遺失的修改。
+        if (isLoading || !Workspace.HasUnsavedChanges) {
+            return;
+        }
+
+        // 詢問期間仍可能再次導覽（例如按 Alt+←），各次導覽共用同一個詢問，避免重複開啟對話框。
+        leaveConfirmation ??= Prompt.ConfirmAsync(
+            "離開設定頁？",
+            "尚未儲存的修改會遺失。",
+            new ConfirmOptions { ConfirmText = "離開", CancelText = "留在設定頁" }
+        );
+        try {
+            if (!await leaveConfirmation) {
+                context.PreventNavigation();
+            }
+        } finally {
+            leaveConfirmation = null;
+        }
     }
 
     private async Task LoadAsync() {
@@ -300,10 +310,12 @@
             }
 
             await ExportWorkspace.ReloadSettingsAsync();
-            Navigation.NavigateTo("");
         } finally {
             isSaving = false;
         }
+
+        // 儲存中會擋下離開本頁的導覽，因此在狀態解除後才導覽。
+        Navigation.NavigateTo("");
     }
 
     private async Task CancelAsync() {
