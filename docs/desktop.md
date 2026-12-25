@@ -1,8 +1,8 @@
 # Desktop 版操作說明
 
-Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`，以 WPF 視窗承載 Blazor Hybrid 介面（底層為 WebView2），不啟動本機 Web Server。介面分為「匯出」「設定」「關於」三頁，設定與 CLI 共用 `%LocalAppData%\SchemaExporter\appsettings.json`。
+Desktop 版執行檔為 `CloudyWing.SchemaExporter.exe`。介面分為「匯出」「設定」「關於」三頁，設定與 CLI 共用 `%LocalAppData%\SchemaExporter\appsettings.json`。
 
-介面採用 MudBlazor 元件。左側導覽可用標題列的選單按鈕收合；導覽下方顯示目前版本，按下會開啟「關於」頁。
+左側導覽可用標題列的選單按鈕收合；導覽下方顯示目前版本，按下會開啟「關於」頁。
 
 主題可從標題列的主題選單或設定頁的「外觀」區塊切換。
 
@@ -152,4 +152,4 @@ Excel、manifest、JSON、Markdown、snapshot 與 diff 檔都先寫入同一資�
 
 ## 與 CLI 的關係
 
-Desktop 執行檔不再提供 CLI 模式。除了程式自行重新啟動時使用的引數外，只接受 `--start-minimized`（啟動後最小化到工作列）；帶其他引數啟動時直接以結束代碼 `1` 結束，不開啟視窗。自動化與 AI Agent 請改用 `tools\CloudyWing.SchemaExporter.Cli.exe`，參閱 [cli.md](cli.md)。
+Desktop 執行檔不接受 CLI 命令。除了程式自行重新啟動時使用的引數外，只接受 `--start-minimized`（啟動後最小化到工作列）；帶其他引數啟動時直接以結束代碼 `1` 結束，不開啟視窗。自動化與 AI Agent 請使用 `tools\CloudyWing.SchemaExporter.Cli.exe`，參閱 [cli.md](cli.md)。

@@ -13,19 +13,19 @@ CloudyWing.SchemaExporter.Cli --help
 
 | 來源 | 位置 |
 | --- | --- |
-| Desktop 安裝版 | 安裝目錄的 `tools\CloudyWing.SchemaExporter.Cli.exe`。Velopack 預設安裝在 `%LocalAppData%\CloudyWing.SchemaExporter\current\`（推測，以實際安裝路徑為準）。 |
+| Desktop 安裝版 | 安裝目錄的 `tools\CloudyWing.SchemaExporter.Cli.exe`。Velopack 預設安裝在 `%LocalAppData%\CloudyWing.SchemaExporter\current\`。 |
 | Release 的 CLI ZIP | `CloudyWing.SchemaExporter.Cli-<版本>-win-x64.zip`，解壓縮即可執行，內含 `appsettings.json` 範本與第三方授權清單 `THIRD-PARTY-NOTICES.md`。 |
 | 原始碼 | `dotnet run --project .\src\SchemaExporter.Cli\SchemaExporter.Cli.csproj -- <命令>` |
 
 Agent Skill、排程或 CI 請以絕對路徑呼叫，不要依賴目前工作目錄。
 
-> v0.5.0 起，舊版 `CloudyWing.SchemaExporter.exe export ...` 的 CLI 模式已移除。Desktop 執行檔帶 CLI 命令啟動時會直接以結束代碼 `1` 結束，不會開啟視窗；請改用上述 CLI 執行檔，命令與參數意義不變。
+> Desktop 執行檔 `CloudyWing.SchemaExporter.exe` 不執行 CLI 命令，帶命令啟動時直接以結束代碼 `1` 結束，不開啟視窗。從 v0.5.0 之前的 `CloudyWing.SchemaExporter.exe export ...` 升級時，請改用上述 CLI 執行檔，命令與參數意義不變。
 
 ## 設定檔
 
 `export` 從 `%LocalAppData%\SchemaExporter\appsettings.json` 讀取使用者設定，與 Desktop 共用。若使用者設定檔尚不存在，會先從 CLI 執行檔同目錄的 `appsettings.json` 範本複製一份。除非以參數覆蓋，否則所有預設值均來自使用者設定檔。CLI 不改寫既有的使用者設定檔，舊版設定檔的處理見 [configuration.md 的「向下相容」](configuration.md#向下相容)。
 
-匯出 Excel 的樣式（字型、框線、凍結窗格、自動篩選與各區域顏色）同樣來自使用者設定檔的 `Schema.ExcelStyle`，與 Desktop 設定頁「Excel 樣式」分頁寫入的是同一份設定，CLI 沒有樣式參數。設定檔沒有 `ExcelStyle` 區段時使用預設樣式；樣式設定無效（例如色碼格式不符）時匯出會失敗，錯誤訊息指出出錯的欄位。欄位說明見 [設定檔說明](configuration.md#schemaexcelstyle)。
+匯出 Excel 的樣式同樣來自使用者設定檔的 `Schema.ExcelStyle`，CLI 沒有樣式參數。欄位、預設值與設定無效時的行為見 [設定檔說明](configuration.md#schemaexcelstyle)。
 
 `diff`、`comment-sql`、`--help` 與參數錯誤都是離線作業，不讀取也不建立使用者設定檔，設定檔缺漏或損毀時仍可執行。
 
@@ -94,7 +94,7 @@ Diagnostics: 2 total, 1 warning(s), 0 error(s).
 | 代碼 | 名稱 | 說明 |
 | --- | --- | --- |
 | `0` | `Success` | 成功，或使用者要求顯示 help。 |
-| `1` | `ArgumentError` | 參數解析失敗（顯示 usage 後結束），包含無法辨識的命令（`Unknown command: <name>`）；使用者設定檔無法讀取時也回傳 `1`（`Startup failed: ...`），與舊版一致。 |
+| `1` | `ArgumentError` | 參數解析失敗（顯示 usage 後結束），包含無法辨識的命令（`Unknown command: <name>`）；使用者設定檔無法讀取時也回傳 `1`（`Startup failed: ...`）。 |
 | `2` | `WorkflowError` | 匯出流程失敗（如驗證錯誤、連線失敗、輸出失敗）。 |
 | `3` | `UnexpectedError` | 未預期的錯誤。 |
 | `4` | `Canceled` | 使用者以 Ctrl+C 取消。 |
