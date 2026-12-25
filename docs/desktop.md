@@ -129,6 +129,8 @@ Excel、manifest、JSON、Markdown、snapshot 與 diff 檔都先寫入同一資�
 
 顏色以 `#RRGGBB` 輸入，例如 `#DDEBF7`；留空表示無色。格式不符時欄位會顯示提示，按「儲存」時也會被拒絕，錯誤訊息顯示在頁面下方，不會寫入設定檔。未勾選「啟用隔行底色」時，隔行的兩個色碼欄位不檢查，可以照常儲存，重新勾選後才會檢查。
 
+列印版面固定為 A4 橫向、寬度一頁，沒有設定項目，詳見「[Schema.ExcelStyle](configuration.md#schemaexcelstyle)」。
+
 ---
 
 ## 更新

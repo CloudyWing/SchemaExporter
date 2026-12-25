@@ -229,15 +229,15 @@ SpreadsheetManager.DefaultCellStyles = ExcelStyleSet.Create(new ExcelStyleOption
 ### 建立工作表與設定欄寬
 
 ```csharp
-SheetDefinition sheet = document.CreateSheet("TableName");
+SheetDefinition sheet = document.CreateSheet("資料表清單");
 
-sheet.SetColumnWidth(0, 40D)  // 欄位名稱
-     .SetColumnWidth(1, 15D)  // 欄位型別
-     .SetColumnWidth(2, 15D)  // 預設值
-     .SetColumnWidth(3, 15D); // 是否允許 Null
+sheet.SetColumnWidth(0, 14D)  // Schema
+     .SetColumnWidth(1, 40D)  // 名稱
+     .SetColumnWidth(2, 15D)  // 類型
+     .SetColumnWidth(3, 50D); // 描述
 ```
 
-`SetColumnWidth` 回傳 `this`，支援鏈式串接。
+`SetColumnWidth` 回傳 `this`，支援鏈式串接。每張工作表另由 `ExcelStyleSet` 設定 A4 橫向、寬度一頁的列印版面。
 
 ### GridTemplate — 自由格式標頭
 

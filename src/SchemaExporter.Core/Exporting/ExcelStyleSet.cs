@@ -119,12 +119,14 @@ internal sealed class ExcelStyleSet {
     }
 
     /// <summary>
-    /// 套用清單類工作表的凍結標題列與自動篩選。
+    /// 套用清單類工作表的列印版面、凍結標題列與自動篩選。
     /// </summary>
     /// <param name="sheet">要套用的工作表。</param>
     /// <returns>同一個工作表，供串接。</returns>
     public SheetDefinition ApplyListSheet(SheetDefinition sheet) {
         ArgumentNullException.ThrowIfNull(sheet);
+
+        ApplyPageSettings(sheet);
 
         if (options.FreezeHeader) {
             sheet.SetFreezePanes(0, 1);
@@ -134,14 +136,25 @@ internal sealed class ExcelStyleSet {
     }
 
     /// <summary>
-    /// 套用資料表明細頁的凍結頂端物件資訊列；明細頁不開啟自動篩選，因為篩選範圍會涵蓋頂端資訊與全部表格。
+    /// 套用資料表明細頁的列印版面與凍結頂端物件資訊列；明細頁不開啟自動篩選，因為篩選範圍會涵蓋頂端資訊與全部表格。
     /// </summary>
     /// <param name="sheet">要套用的工作表。</param>
     /// <returns>同一個工作表，供串接。</returns>
     public SheetDefinition ApplyDetailSheet(SheetDefinition sheet) {
         ArgumentNullException.ThrowIfNull(sheet);
 
+        ApplyPageSettings(sheet);
+
         return options.FreezeHeader ? sheet.SetFreezePanes(0, DetailInfoRowCount) : sheet;
+    }
+
+    private static void ApplyPageSettings(SheetDefinition sheet) {
+        sheet.ConfigurePageSettings(settings => {
+            settings.PageOrientation = PageOrientation.Landscape;
+            settings.PaperSize = PaperSize.A4;
+            // 只限制寬度為一頁，高度不限，資料列多時依序換頁。
+            settings.FitToPagesWide = 1;
+        });
     }
 
     /// <summary>
