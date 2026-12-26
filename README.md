@@ -2,21 +2,9 @@
 
 之前撰寫了好幾個版本的工具，用於從資料庫結構中生成 Schema，但因為認為可能用不到而沒有保留，結果後來又需要使用，所以現在重新撰寫了一個版本來做備份。
 
-目前這個版本整理成共用 Core、以 [DesktopKit](https://github.com/CloudyWing/DesktopKit) 為基底的 Blazor Hybrid 桌面程式和獨立的 CLI 執行檔。平常手動匯出可以用桌面版，要做排程、自動化、AI Agent 呼叫或 snapshot / diff 時就用 CLI。使用者設定會存放在 `%LocalAppData%\SchemaExporter\appsettings.json`，避免更新時覆蓋連線與匯出設定。
+目前這個版本整理成共用 Core、以 [DesktopKit](https://github.com/CloudyWing/DesktopKit) 為基底的 Blazor Hybrid 桌面程式和獨立的 CLI 執行檔。平常手動匯出可以用桌面版，要做排程、自動化、AI Agent 呼叫或 snapshot / diff 時就用 CLI。
 
-## 專案組成
-
-- `src\SchemaExporter.Core`：核心函式庫，包含 provider、匯出流程、snapshot / diff、comment SQL、redaction 與診斷邏輯
-- `src\SchemaExporter.Infrastructure`：Desktop 與 CLI 共用的使用者設定存取、舊版資料轉換、出廠設定範本與開啟資料夾服務
-- `src\SchemaExporter.Desktop`：桌面程式 `CloudyWing.SchemaExporter.exe`，WPF Host 加 BlazorWebView（WebView2）與 Razor Components
-- `src\SchemaExporter.Cli`：命令列程式 `CloudyWing.SchemaExporter.Cli.exe`，不依賴 WPF 與 WebView2
-- `tests\SchemaExporter.Core.Tests`：Core 的 NUnit 測試
-- `tests\SchemaExporter.Core.IntegrationTests`：Provider integration tests，透過 Testcontainers 啟動資料庫 fixture
-- `tests\SchemaExporter.Infrastructure.Tests`：設定讀寫與相容性測試
-- `tests\SchemaExporter.Cli.Tests`：CLI 參數、命令與子處理程序層級的 EXE 測試
-- `tests\SchemaExporter.Desktop.Tests`：Desktop 狀態類別的測試，以及以 bUnit 驗證 Razor 元件繪製與互動的測試
-- `tests\SchemaExporter.Desktop.UITests`：以 FlaUI 操作實際 Desktop 視窗的冒煙測試，以及啟動前的資料隔離檢查
-- `tests\SchemaExporter.ProviderFixtures`：Provider integration tests 使用的 schema fixture scripts
+原始碼由共用的 Core 與 Infrastructure、Desktop、CLI 和各自的測試專案組成，各專案的內容見 [技術棧說明的「專案組成」](docs/tech-stack.md#專案組成)。
 
 ## 主要功能
 
@@ -27,7 +15,7 @@
 
 ### 匯出產物
 
-- 主要輸出為 Excel 活頁簿。資料表清單的名稱欄可跳到各資料表的明細頁，明細頁頂端的「回到資料表清單」可跳回清單。樣式（字型、框線、凍結窗格、自動篩選與各區域顏色）可在 Desktop 設定頁的「Excel 樣式」分頁自訂，CLI 沿用同一份設定。
+- 主要輸出為 Excel 活頁簿，資料表清單與明細頁之間可用 [工作表連結](docs/configuration.md#工作表連結) 跳轉，[Excel 樣式](docs/configuration.md#schemaexcelstyle) 可自訂。
 - 可額外產生 manifest、JSON sidecar、Markdown sidecar、Schema Summary 等 artifact。
 - 可產生 schema snapshot，並與任一份既有 snapshot 進行 diff，輸出 JSON 或 Markdown 報告。
 
@@ -108,10 +96,12 @@ dotnet build .\SchemaExporter.slnx -c Release
 dotnet test .\tests\SchemaExporter.Desktop.UITests\SchemaExporter.Desktop.UITests.csproj -c Release --no-build --filter "TestCategory=DesktopUi"
 ```
 
-測試只啟動本機建置的 `CloudyWing.SchemaExporter.exe`，並使用暫存的資料目錄，不影響使用者設定；失敗時記錄受測視窗的內容與記錄檔。
+測試使用暫存的資料目錄，不影響使用者設定，隔離方式與失敗記錄見 [Desktop UI 冒煙測試](docs/tech-stack.md#desktop-ui-冒煙測試)。
 
 若要驗證 provider 對實體資料庫的查詢行為，請執行 [Provider Fixture 資料庫](docs/provider-fixtures.md) 說明的 integration test 指令。Integration tests 會透過 Testcontainers 啟動資料庫 fixture。
 
 ## 授權
 
 本專案採用 MIT 授權，詳見 [LICENSE.md](LICENSE.md)。
+
+隨程式散布的第三方元件依各自的授權條款使用，清單與授權全文見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。使用本程式即表示同意所附的第三方條款。

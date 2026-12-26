@@ -6,6 +6,7 @@
 
 ## 目錄
 
+- [專案組成](#專案組成)
 - [Velopack — 自動更新框架](#velopack)
 - [Blazor Hybrid — Desktop 介面](#blazor-hybrid)
 - [CloudyWing.SpreadsheetExporter — Excel 匯出](#cloudywingspreadsheetexporter)
@@ -14,6 +15,26 @@
 - [Dapper — 輕量 ORM](#dapper)
 - [Testcontainers — 整合測試容器](#testcontainers)
 - [CLI Console 主程式](#cli-console-主程式)
+
+---
+
+## 專案組成
+
+- `src\SchemaExporter.Core`：核心函式庫，包含 provider、匯出流程、snapshot / diff、comment SQL、redaction 與診斷邏輯
+- `src\SchemaExporter.Infrastructure`：Desktop 與 CLI 共用的使用者設定存取、舊版資料轉換、出廠設定範本與開啟資料夾服務
+- `src\SchemaExporter.Desktop`：桌面程式 `CloudyWing.SchemaExporter.exe`，WPF Host 加 BlazorWebView（WebView2）與 Razor Components
+- `src\SchemaExporter.Cli`：命令列程式 `CloudyWing.SchemaExporter.Cli.exe`，不依賴 WPF 與 WebView2
+- `tests\SchemaExporter.Core.Tests`：Core 的 NUnit 測試
+- `tests\SchemaExporter.Core.IntegrationTests`：Provider integration tests，透過 Testcontainers 啟動資料庫 fixture
+- `tests\SchemaExporter.Infrastructure.Tests`：設定讀寫與相容性測試
+- `tests\SchemaExporter.Cli.Tests`：CLI 參數、命令與子處理程序層級的 EXE 測試
+- `tests\SchemaExporter.Desktop.Tests`：Desktop 狀態類別的測試，以及以 bUnit 驗證 Razor 元件繪製與互動的測試
+- `tests\SchemaExporter.Desktop.UITests`：以 FlaUI 操作實際 Desktop 視窗的冒煙測試，以及啟動前的資料隔離檢查
+- `tests\SchemaExporter.ProviderFixtures`：Provider integration tests 使用的 schema fixture scripts
+
+### Desktop UI 冒煙測試
+
+測試只啟動本機建置的 `CloudyWing.SchemaExporter.exe`，並使用暫存的資料目錄，不影響使用者設定；失敗時記錄受測視窗的內容與記錄檔。執行指令見 [README 的「建置與測試」](../README.md#建置與測試)，資料目錄的切換方式見 [WPF 主視窗承載 BlazorWebView](#wpf-主視窗承載-blazorwebview)。
 
 ---
 
@@ -47,10 +68,12 @@ Velopack 套件同時包含 Desktop 與 CLI。Desktop 與 CLI 先分別 Publish 
 artifacts/stage/
 ├── CloudyWing.SchemaExporter.exe      # Desktop（Velopack main exe）
 ├── appsettings.json
+├── THIRD-PARTY-NOTICES.md
 ├── ...
 └── tools/
     ├── CloudyWing.SchemaExporter.Cli.exe
-    └── appsettings.json
+    ├── appsettings.json
+    └── THIRD-PARTY-NOTICES.md
 ```
 
 `--packDir` 指向這個 staging 目錄，安裝後 CLI 位於安裝目錄的 `tools\` 子目錄。使用 Velopack CLI 打包：
@@ -130,19 +153,20 @@ WebView2 在工作階段解鎖、睡眠喚醒、顯示設定變更或處理序�
 | 檔案 | 說明 |
 | --- | --- |
 | `Components/App.razor` | 根元件：以 DesktopKit 的 `DesktopKitThemeProvider` 套用主題、`AppShell` 提供提示，以及 Router（預設版面為 `MainLayout`）。 |
-| `Components/AppTheme.cs` | MudBlazor 色盤。 |
-| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列與導覽；匯出期間停用設定頁並隱藏更新提示。 |
+| `Components/ExcelColorField.razor` | 設定頁的色碼欄位，文字輸入搭配瀏覽器原生選色器。 |
+| `Components/Layout/MainLayout.razor` | 以 DesktopKit 的 `AppLayout` 呈現標題列（含主題選單與忙碌指示）、導覽與版本連結；匯出期間停用設定頁並隱藏更新提示。 |
 | `Components/Pages/Export.razor` | 匯出頁（`/`），包含連線、匯出設定檔、進階選項與診斷資訊。 |
-| `Components/Pages/Settings.razor` | 設定頁，上方為即時套用的「外觀」區塊，下方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁。 |
+| `Components/Pages/Settings.razor` | 設定頁，上方分為「連線」「匯出設定檔」「敏感資料遮罩」「Excel 樣式」四個分頁，下方為即時套用的「外觀」與更新區塊，底部固定「儲存」「取消」；有未儲存修改時離開頁面會先確認。 |
+| `Components/Pages/About.razor` | 關於頁（`/about`），以 DesktopKit 的 `AboutSection` 呈現版本、診斷資訊與第三方授權清單。 |
 
 ### UI 元件庫與主題
 
 介面使用 MudBlazor 元件（`MudSelect`、`MudTextField`、`MudExpansionPanel`、`MudTabs`、`MudTable` 等），與 CloudyWing 的另一個桌面工具 AiAccountManager 採用相同的套件與配色，讓同系列工具外觀一致：
 
-- `Components/AppTheme.cs` 定義色盤。淺色主色為紅色 `#dc2626`，深色主色為橘色 `#fb923c`。
+- 色盤與正體中文字型堆疊由 `Components/App.razor` 的 `DesktopKitThemeProvider` 套用。主色沿用 DesktopKit 預設（淺色紅色、深色橘色），`App.razor` 只指定次要色。
 - 主題模式（跟隨系統、淺色、深色）由 DesktopKit 的 `ThemeService` 管理，`FileThemePreferenceStore` 保存在 `%LocalAppData%\SchemaExporter\theme.json`。主題只影響 Desktop，因此不放進與 CLI 共用的 `appsettings.json`。
 - `wwwroot/index.html` 依序載入 `MudBlazor.min.css`、DesktopKit 的 `desktopkit.css` 與 `css/app.css`，都是隨套件打包的本機資源，不連外部 CDN。
-- `wwwroot/css/app.css` 只放本專案頁面的版面樣式（`field-with-actions`、`option-grid` 等），`content-card` 與 `page-stack` 等共用樣式由 `desktopkit.css` 提供。
+- `wwwroot/css/app.css` 只放本專案頁面的樣式（`field-with-actions`、`option-grid`、固定在底部的 `settings-actions`、色塊 `color-swatch` 等），`content-card` 與 `page-stack` 等共用樣式由 `desktopkit.css` 提供。
 
 ### State 類別與 Changed 事件
 
@@ -229,15 +253,15 @@ SpreadsheetManager.DefaultCellStyles = ExcelStyleSet.Create(new ExcelStyleOption
 ### 建立工作表與設定欄寬
 
 ```csharp
-SheetDefinition sheet = document.CreateSheet("TableName");
+SheetDefinition sheet = document.CreateSheet("資料表清單");
 
-sheet.SetColumnWidth(0, 40D)  // 欄位名稱
-     .SetColumnWidth(1, 15D)  // 欄位型別
-     .SetColumnWidth(2, 15D)  // 預設值
-     .SetColumnWidth(3, 15D); // 是否允許 Null
+sheet.SetColumnWidth(0, 14D)  // Schema
+     .SetColumnWidth(1, 40D)  // 名稱
+     .SetColumnWidth(2, 15D)  // 類型
+     .SetColumnWidth(3, 50D); // 描述
 ```
 
-`SetColumnWidth` 回傳 `this`，支援鏈式串接。
+`SetColumnWidth` 回傳 `this`，支援鏈式串接。每張工作表另由 `ExcelStyleSet` 設定 A4 橫向、寬度一頁的列印版面。
 
 ### GridTemplate — 自由格式標頭
 
@@ -648,9 +672,9 @@ dotnet publish .\src\SchemaExporter.Cli\SchemaExporter.Cli.csproj `
   -o .\artifacts\publish\cli
 ```
 
-輸出目錄包含 `CloudyWing.SchemaExporter.Cli.exe` 與出廠範本 `appsettings.json`。發布結果有兩種取得方式：
+輸出目錄包含 `CloudyWing.SchemaExporter.Cli.exe`、出廠範本 `appsettings.json` 與 `THIRD-PARTY-NOTICES.md`。發布結果有兩種取得方式：
 
-- 安裝版的 `tools\` 子目錄，例如 `%LocalAppData%\CloudyWing.SchemaExporter\current\tools\CloudyWing.SchemaExporter.Cli.exe`（推測：依 Velopack 預設安裝位置）。
+- 安裝版的 `tools\` 子目錄，例如 `%LocalAppData%\CloudyWing.SchemaExporter\current\tools\CloudyWing.SchemaExporter.Cli.exe`。
 - GitHub Release 的 `CloudyWing.SchemaExporter.Cli-<tag>-win-x64.zip`，解壓縮即可執行，不需要安裝 Desktop。
 
 ### 測試

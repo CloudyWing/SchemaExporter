@@ -44,7 +44,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$stage\tools" | Out-Null
           Copy-Item -Path '.\artifacts\publish\desktop\*' -Destination $stage -Recurse
           Copy-Item -Path '.\artifacts\publish\cli\*' -Destination "$stage\tools" -Recurse
-          foreach ($required in @("$stage\CloudyWing.SchemaExporter.exe", "$stage\appsettings.json", "$stage\tools\CloudyWing.SchemaExporter.Cli.exe", "$stage\tools\appsettings.json")) {
+          foreach ($required in @("$stage\CloudyWing.SchemaExporter.exe", "$stage\appsettings.json", "$stage\tools\CloudyWing.SchemaExporter.Cli.exe", "$stage\tools\appsettings.json", "$stage\THIRD-PARTY-NOTICES.md", "$stage\tools\THIRD-PARTY-NOTICES.md")) {
             if (-not (Test-Path $required)) {
               throw "Missing packaged file: $required"
             }

@@ -57,6 +57,14 @@ internal static class ExcelPackageReader {
             .Select(x => $"{x.Attribute("min")?.Value}-{x.Attribute("max")?.Value}:{x.Attribute("width")?.Value}");
     }
 
+    public static XElement? PageSetup(XElement sheet) {
+        return sheet.Element(Main + "pageSetup");
+    }
+
+    public static XElement? PageSetupProperties(XElement sheet) {
+        return sheet.Element(Main + "sheetPr")?.Element(Main + "pageSetUpPr");
+    }
+
     private static XDocument Load(ZipArchive archive, string entryName) {
         using Stream stream = archive.GetEntry(entryName)!.Open();
         return XDocument.Load(stream);

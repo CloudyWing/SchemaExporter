@@ -566,6 +566,81 @@ public sealed class ExcelWorkbookStyleTests {
         );
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ExportAsync_WhenWorkbookIsWritten_EverySheetPrintsLandscapeA4OnePageWideAsync(bool freezeHeader) {
+        using TempDirectoryScope directory = new();
+        SchemaExportOrchestrator sut = CreateOrchestrator(CreateProviderFactory(CreateSchemaExport()));
+
+        string path = await ExportAsync(sut, directory.Path, new ExcelStyleOptions { FreezeHeader = freezeHeader });
+
+        IReadOnlyDictionary<string, XElement> sheets = ExcelPackageReader.ReadSheets(path);
+        Assert.That(sheets.Keys, Is.SupersetOf(ListSheetNames.Append(DetailSheetName)));
+        using (Assert.EnterMultipleScope()) {
+            foreach ((string sheetName, XElement sheet) in sheets) {
+                XElement? pageSetup = ExcelPackageReader.PageSetup(sheet);
+                XElement? properties = ExcelPackageReader.PageSetupProperties(sheet);
+                Assert.That((string?)pageSetup?.Attribute("orientation"), Is.EqualTo("landscape"), sheetName);
+                Assert.That((string?)pageSetup?.Attribute("paperSize"), Is.EqualTo("9"), sheetName);
+                Assert.That((string?)pageSetup?.Attribute("fitToHeight"), Is.EqualTo("0"), sheetName);
+                // fitToWidth 的結構描述預設值為 1，省略與寫出 1 同義。
+                Assert.That((string?)pageSetup?.Attribute("fitToWidth") ?? "1", Is.EqualTo("1"), sheetName);
+                Assert.That((string?)properties?.Attribute("fitToPage"), Is.EqualTo("1"), sheetName);
+            }
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenDetailSheetIsWritten_UsesColumnWidthsThatFitLandscapeA4Async() {
+        using TempDirectoryScope directory = new();
+
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+
+        IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        double[] widths = Enumerable.Range(1, DetailColumnTableWidth)
+            .Select(column => detail.Column(column).Width)
+            .ToArray();
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(widths.Sum(), Is.EqualTo(150D).Within(1D));
+            // 最後一欄是欄位表的「描述」。
+            Assert.That(widths[^1], Is.EqualTo(30D).Within(1D));
+        }
+    }
+
+    [Test]
+    public async Task ExportAsync_WhenDetailSheetIsWritten_EachHeaderTitleFitsItsColumnOnOneLineAsync() {
+        using TempDirectoryScope directory = new();
+
+        using XLWorkbook workbook = await ExportToWorkbookAsync(directory, new ExcelStyleOptions());
+
+        IXLWorksheet detail = workbook.Worksheet(DetailSheetName);
+        using (Assert.EnterMultipleScope()) {
+            foreach ((string firstTitle, int columnCount) in new[] {
+                ("欄位名稱", DetailColumnTableWidth),
+                ("索引名稱", DetailIndexTableWidth),
+                ("外鍵名稱", DetailRelationshipTableWidth)
+            }) {
+                foreach (IXLCell cell in RowCells(detail, FindRow(detail, firstTitle), columnCount)) {
+                    AssertFitsOnOneLine(cell);
+                }
+            }
+
+            // 返回清單的連結位在頂端資訊列，不屬任何表格標題列。
+            AssertFitsOnOneLine(detail.CellsUsed().Single(cell => cell.GetString() == "回到資料表清單"));
+        }
+    }
+
+    private static void AssertFitsOnOneLine(IXLCell cell) {
+        string title = cell.GetString();
+        // 全形字約占 2.2 個字寬單位，其餘約 1.2；另留 1 單位的儲存格邊距。
+        double required = title.Sum(character => character > 0xFF ? 2.2 : 1.2) + 1;
+        double available = cell.IsMerged()
+            ? cell.MergedRange().Columns().Sum(column => column.WorksheetColumn().Width)
+            : cell.WorksheetColumn().Width;
+
+        Assert.That(required, Is.LessThanOrEqualTo(available), title);
+    }
+
     private static ExcelStyleOptions CreateCustomStyle() {
         return new ExcelStyleOptions {
             FontName = "Arial",

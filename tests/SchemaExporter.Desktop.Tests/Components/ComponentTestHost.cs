@@ -2,11 +2,11 @@ using Bunit;
 using CloudyWing.DesktopKit.Core;
 using CloudyWing.DesktopKit.MudBlazor;
 using CloudyWing.DesktopKit.Updates;
-using CloudyWing.SchemaExporter.Desktop.Hosting;
 using CloudyWing.SchemaExporter.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Core.Exporting.Snapshots;
 using CloudyWing.SchemaExporter.Core.SchemaProviders;
+using CloudyWing.SchemaExporter.Desktop.Hosting;
 using CloudyWing.SchemaExporter.Desktop.State;
 using CloudyWing.SchemaExporter.Infrastructure.Configuration;
 using CloudyWing.SchemaExporter.Infrastructure.Security;
@@ -45,6 +45,13 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
         UpdateEngine.CurrentVersion.Returns("1.0.0");
         Context.Services.AddSingleton(new AtomicFileStore(directory.Path));
         Context.Services.AddSingleton(UpdateEngine);
+        Context.Services.AddSingleton(Prompt);
+        Context.Services.AddSingleton(new UserDataDirectory(
+            "CloudyWing.SchemaExporter",
+            new UserDataDirectoryOptions { RootOverride = directory.Path }
+        ));
+        Context.Services.AddSingleton(Substitute.For<IClipboardService>());
+        Context.Services.AddSingleton(Substitute.For<IExternalLauncher>());
         // 更新與忙碌協調沿用正式註冊，只把引擎換成替身，避免測試連網。
         Context.Services.AddSchemaExporterUpdates();
         Context.Services.AddSingleton(provider => new ExportWorkspace(
@@ -54,7 +61,8 @@ internal sealed class ComponentTestHost : ComponentTestBase, IDisposable {
             Prompt,
             Substitute.For<IFileDialogService>(),
             launcher,
-            provider.GetRequiredService<IBusyCoordinator>()
+            provider.GetRequiredService<IBusyCoordinator>(),
+            provider.GetRequiredService<IOperationTracker>()
         ));
         Context.Services.AddSingleton(new SettingsWorkspace(SettingsService, Protector));
         ThemeFilePath = Path.Combine(directory.Path, "theme.json");

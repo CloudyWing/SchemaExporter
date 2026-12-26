@@ -11,7 +11,7 @@ using FlaUI.UIA3;
 namespace CloudyWing.SchemaExporter.Desktop.UITests;
 
 /// <summary>
-/// 以 FlaUI 驗證 Desktop 的啟動、引數、主題、舊資料轉換、原生對話框、單一執行個體、視窗位置、更新卡片與匯出中關閉。
+/// 以 FlaUI 驗證 Desktop 的啟動、引數、主題、舊資料轉換、原生對話框、單一執行個體、視窗位置、更新卡片與匯出中關閉、設定頁離開確認與關於頁。
 /// </summary>
 /// <remarks>
 /// 需要 Windows 桌面 session 與 WebView2 Runtime，預設不執行，以
@@ -138,8 +138,7 @@ public sealed class DesktopSmokeTests {
         session.MainWindow.WaitForEnabledButton("開始匯出");
 
         await OpenSettingsAsync(session, port);
-        session.WaitForElement("主題", ControlType.ComboBox).Patterns.ExpandCollapse.Pattern.Expand();
-        session.WaitForElement("深色", ControlType.ListItem).Patterns.Invoke.Pattern.Invoke();
+        await InvokeDeliveringClickAsync(port, "深色", () => ToggleByName(session, "深色"));
         string themePath = Path.Combine(Sandbox.DataDirectory, "theme.json");
         WindowQueries.WaitUntil(() => ReadThemeMode(themePath) == "Dark", "theme.json 應記錄 Dark。");
         Assert.That(Sandbox.Close(session), Is.True);
@@ -149,7 +148,13 @@ public sealed class DesktopSmokeTests {
         restarted.MainWindow.WaitForEnabledButton("開始匯出");
         await OpenSettingsAsync(restarted, restartedPort);
 
-        Assert.That(restarted.MainWindow.WaitForName("深色"), Is.Not.Null, "重新啟動後下拉選單應顯示「深色」。");
+        // 切換按鈕的文字永遠顯示，選取狀態只能從網頁讀取。
+        restarted.MainWindow.WaitForName("深色");
+        JsonNode? selected = await WebViewNavigator.EvaluateAsync(
+            restartedPort,
+            "document.querySelector('.mud-toggle-item-selected')?.textContent.trim()"
+        );
+        Assert.That(selected?.GetValue<string>(), Is.EqualTo("深色"), "重新啟動後應選取「深色」。");
         Assert.That(Sandbox.Close(restarted), Is.True);
         using (Assert.EnterMultipleScope()) {
             foreach (string file in new[] { "appsettings.json", "theme.json", "window.json" }) {
@@ -159,6 +164,32 @@ public sealed class DesktopSmokeTests {
             Assert.That(Path.Combine(Sandbox.DataDirectory, "logs"), Does.Exist);
             Assert.That(Path.Combine(Sandbox.DataDirectory, "webview2"), Does.Exist);
         }
+    }
+
+    [Test]
+    public async Task LeaveSettings_WithUnsavedChanges_AsksBeforeLeavingAsync() {
+        int port = GetFreePort();
+        DesktopAppSession session = Sandbox.LaunchWithRemoteDebugging(port);
+        session.MainWindow.WaitForEnabledButton("開始匯出");
+        await OpenSettingsAsync(session, port);
+        session.WaitForElement("連線名稱", ControlType.Edit).Patterns.Value.Pattern.SetValue("Renamed");
+
+        await OpenExportAsync(session, port);
+        session.MainWindow.WaitForName("尚未儲存的修改會遺失。");
+        session.MainWindow.WaitForEnabledButton("留在設定頁").Invoke();
+        WindowQueries.WaitUntil(
+            () => session.MainWindow.FindFirstDescendant(x => x.ByName("留在設定頁")) is null,
+            "確認對話框應已關閉。"
+        );
+        Assert.That(
+            session.WaitForElement("連線名稱", ControlType.Edit).Patterns.Value.Pattern.Value.Value,
+            Is.EqualTo("Renamed")
+        );
+
+        await OpenExportAsync(session, port);
+        session.MainWindow.WaitForEnabledButton("離開").Invoke();
+
+        Assert.That(session.MainWindow.WaitForEnabledButton("開始匯出"), Is.Not.Null);
     }
 
     [Test]
@@ -330,6 +361,39 @@ public sealed class DesktopSmokeTests {
     }
 
     [Test]
+    public async Task About_WhenOpenedFromNavigation_ShowsDiagnosticActionsAsync() {
+        int port = GetFreePort();
+        DesktopAppSession session = Sandbox.LaunchWithRemoteDebugging(port);
+        session.MainWindow.WaitForEnabledButton("開始匯出");
+
+        await OpenAboutAsync(session, port);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(session.MainWindow.WaitForEnabledButton("複製診斷資訊"), Is.Not.Null);
+            Assert.That(session.MainWindow.WaitForName("開啟記錄資料夾"), Is.Not.Null);
+            Assert.That(session.MainWindow.WaitForName("開啟資料資料夾"), Is.Not.Null);
+        }
+    }
+
+    [Test]
+    public async Task About_WhileExporting_CanBeOpenedAsync() {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        Sandbox.WriteUserConfig(((IPEndPoint)listener.LocalEndpoint).Port, connectTimeoutSeconds: 120);
+        int port = GetFreePort();
+        DesktopAppSession session = Sandbox.LaunchWithRemoteDebugging(port);
+        session.WaitForElement("設定", ControlType.Hyperlink);
+        await InvokeButtonDeliveringClickAsync(session, port, "開始匯出");
+        WindowQueries.WaitUntil(listener.Pending, "匯出應連到測試監聽器。");
+        using TcpClient client = listener.AcceptTcpClient();
+
+        await OpenAboutAsync(session, port);
+
+        Assert.That(session.MainWindow.WaitForEnabledButton("複製診斷資訊"), Is.Not.Null);
+        Assert.That(Sandbox.Close(session), Is.True);
+    }
+
+    [Test]
     public async Task Close_WhileExporting_CancelsAndExitsAsync() {
         // 接受連線但不回應，讓匯出停在連線階段。
         using TcpListener listener = new(IPAddress.Loopback, 0);
@@ -391,6 +455,33 @@ public sealed class DesktopSmokeTests {
         return InvokeDeliveringClickAsync(
             port, "設定", () => session.WaitForElement("設定", ControlType.Hyperlink).Patterns.Invoke.Pattern.Invoke()
         );
+    }
+
+    private static Task OpenExportAsync(DesktopAppSession session, int port) {
+        return InvokeDeliveringClickAsync(
+            port, "匯出", () => session.WaitForElement("匯出", ControlType.Hyperlink).Patterns.Invoke.Pattern.Invoke()
+        );
+    }
+
+    private static Task OpenAboutAsync(DesktopAppSession session, int port) {
+        return InvokeDeliveringClickAsync(
+            port, "關於", () => session.WaitForElement("關於", ControlType.Hyperlink).Patterns.Invoke.Pattern.Invoke()
+        );
+    }
+
+    // 外觀區的切換按鈕在 UI Automation 中是支援 Toggle 模式的 CheckBox，不是 Button。
+    private static void ToggleByName(DesktopAppSession session, string name) {
+        AutomationElement? item = null;
+        WindowQueries.WaitUntil(
+            () => {
+                item = session.MainWindow
+                    .FindAllDescendants(x => x.ByName(name))
+                    .FirstOrDefault(x => x.Patterns.Toggle.IsSupported);
+                return item is not null;
+            },
+            $"應出現「{name}」切換按鈕。"
+        );
+        item!.Patterns.Toggle.Pattern.Toggle();
     }
 
     private static string ReadOutputPath(DesktopAppSession session) {

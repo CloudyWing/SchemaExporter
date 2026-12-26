@@ -79,6 +79,8 @@ internal static class DesktopAppOptionsFactory {
         options.MainWindow.MinWidth = 900;
         options.MainWindow.MinHeight = 600;
         options.MainWindow.Tray.IsEnabled = false;
+        // 登出或關機時系統等待應用程式的時間有限，縮短等待進行中匯出收尾的上限。
+        options.MainWindow.CloseController.Configure = (close, _) => close.SessionEndingShutdownTimeout = TimeSpan.FromSeconds(4);
         options.MainWindow.ConfigureWebView = (webView, _) => {
             webView.UserDataFolder = Path.Combine(dataDirectory, "webview2");
             // 介面只顯示本機打包的資源；外部網址不在 WebView 內開啟，也不交給瀏覽器。

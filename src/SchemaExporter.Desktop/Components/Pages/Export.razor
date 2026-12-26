@@ -3,9 +3,7 @@
 @inject ExportWorkspace Workspace
 
 <MudStack Spacing="4" Class="page-stack">
-    <div class="page-heading">
-        <MudText Typo="Typo.h4">匯出 Schema</MudText>
-    </div>
+    <PageHeading Title="匯出 Schema" />
 
     @if (Workspace.LoadError is not null) {
         <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">

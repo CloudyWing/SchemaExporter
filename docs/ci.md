@@ -191,7 +191,7 @@ jobs:
           --no-timestamp --no-open-output-folder
 ```
 
-`diff` 命令同樣改為呼叫 `.\tools\schemaexporter\CloudyWing.SchemaExporter.Cli.exe diff ...`。本機已安裝 Desktop 時，CLI 也位於安裝目錄的 `tools\` 子目錄，例如 `%LocalAppData%\CloudyWing.SchemaExporter\current\tools\CloudyWing.SchemaExporter.Cli.exe`（推測：依 Velopack 預設安裝位置）。
+`diff` 命令同樣改為呼叫 `.\tools\schemaexporter\CloudyWing.SchemaExporter.Cli.exe diff ...`。本機已安裝 Desktop 時，CLI 也位於安裝目錄的 `tools\` 子目錄，例如 `%LocalAppData%\CloudyWing.SchemaExporter\current\tools\CloudyWing.SchemaExporter.Cli.exe`。
 
 CLI 不沿用設定檔的 `OpenOutputFolder`，只有指定 `--open-output-folder` 才會開啟資料夾，因此 CI 內不會跳出檔案總管視窗。範例中的 `--no-open-output-folder` 可保留作為明確宣告。以 Ctrl+C 取消時 CLI 會回傳結束代碼 `4`，已寫出的檔案可能不完整，不應視為成功結果。
 

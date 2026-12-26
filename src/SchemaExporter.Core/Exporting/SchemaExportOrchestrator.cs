@@ -24,7 +24,7 @@ public sealed partial class SchemaExportOrchestrator {
     private const string HyperlinkTargetCell = "A1";
     private static readonly char[] InvalidSheetNameCharacters = [':', '\\', '/', '?', '*', '[', ']'];
     // 明細頁各欄寬度，設定欄寬與估算合併資訊列的列高共用同一份。
-    private static readonly double[] TableDetailColumnWidths = [40D, 15D, 15D, 15D, 25D, 50D, 18D];
+    private static readonly double[] TableDetailColumnWidths = [30D, 17D, 17D, 17D, 20D, 19D, 30D];
     private static readonly Regex ConnectionStringPasswordPattern = new(
         @"(?<key>\b(?:password|pwd)\b)\s*=\s*(?<value>""(?:[^""]|"""")*""|'(?:[^']|'')*'|[^;]*)",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase

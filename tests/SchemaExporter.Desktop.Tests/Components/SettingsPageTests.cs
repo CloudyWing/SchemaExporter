@@ -1,12 +1,13 @@
 using System.Security.Cryptography;
 using AngleSharp.Dom;
 using Bunit;
+using CloudyWing.DesktopKit.Core;
 using CloudyWing.DesktopKit.MudBlazor;
 using CloudyWing.DesktopKit.Updates;
 using CloudyWing.SchemaExporter.Core;
-using CloudyWing.DesktopKit.Core;
 using CloudyWing.SchemaExporter.Core.Exporting;
 using CloudyWing.SchemaExporter.Desktop.Components.Pages;
+using CloudyWing.SchemaExporter.Desktop.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,15 +32,6 @@ public sealed class SettingsPageTests {
             Assert.That(FindEncryptionCheckbox(cut).HasAttribute("disabled"), Is.True);
             Assert.That(cut.Markup, Does.Contain("環境變數參照不需加密"));
         }
-    }
-
-    [Test]
-    public void Render_SettingsFileHint_IsKeyboardFocusable() {
-        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
-
-        IRenderedComponent<Settings> cut = RenderLoaded(host);
-
-        Assert.That(cut.Find(".settings-file-hint").GetAttribute("tabindex"), Is.EqualTo("0"));
     }
 
     [Test]
@@ -80,12 +72,9 @@ public sealed class SettingsPageTests {
     [Test]
     public void SelectTheme_WhenDarkIsChosen_AppliesAndPersistsWithoutSavingSettings() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
-        IRenderedComponent<MudPopoverProvider> popover = host.Context.Render<MudPopoverProvider>();
         IRenderedComponent<Settings> cut = RenderLoaded(host);
 
-        cut.Find(".mud-select .mud-input-control").MouseDown();
-        popover.WaitForState(() => FindThemeOption(popover, "深色") is not null);
-        FindThemeOption(popover, "深色")!.TriggerEvent("onclick", new MouseEventArgs());
+        FindThemeOption(cut, "深色").Click();
         string preferencePath = host.ThemeFilePath;
         cut.WaitForState(() => File.Exists(preferencePath));
 
@@ -103,7 +92,7 @@ public sealed class SettingsPageTests {
         Directory.CreateDirectory(host.ThemeFilePath);
         IRenderedComponent<Settings> cut = RenderLoaded(host);
 
-        cut.InvokeAsync(() => host.ThemeService.SetModeAsync(ThemeMode.Dark));
+        FindThemeOption(cut, "深色").Click();
         cut.WaitForState(() => host.ThemeService.SaveErrorMessage is not null && cut.FindAll(".mud-alert").Count > 0);
 
         Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain(host.ThemeService.SaveErrorMessage!));
@@ -261,12 +250,12 @@ public sealed class SettingsPageTests {
         FindControl(cut, "字型名稱").Blur();
         bool hasErrorAfterClear = cut.Markup.Contains(ErrorText, StringComparison.Ordinal);
         FindButton(cut, "儲存").Click();
-        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
+        cut.WaitForState(() => cut.FindAll(".settings-actions .mud-alert").Count > 0);
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(initialHasError, Is.False);
             Assert.That(hasErrorAfterClear, Is.True);
-            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo(ErrorText));
+            Assert.That(cut.Find(".settings-actions .mud-alert").TextContent.Trim(), Is.EqualTo(ErrorText));
             Assert.That(navigation.Uri, Does.EndWith("/settings"));
             host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
@@ -286,10 +275,10 @@ public sealed class SettingsPageTests {
 
         FindControl(cut, label).Input("red");
         FindButton(cut, "儲存").Click();
-        cut.WaitForState(() => cut.FindAll(".mud-alert").Count > 0);
+        cut.WaitForState(() => cut.FindAll(".settings-actions .mud-alert").Count > 0);
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(cut.Find(".mud-alert").TextContent.Trim(), Is.EqualTo($"「{label}」請輸入 #RRGGBB 色碼，或留空。"));
+            Assert.That(cut.Find(".settings-actions .mud-alert").TextContent.Trim(), Is.EqualTo($"「{label}」請輸入 #RRGGBB 色碼，或留空。"));
             host.SettingsService.DidNotReceive().UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>());
         }
     }
@@ -379,23 +368,266 @@ public sealed class SettingsPageTests {
         cut.WaitForState(() => cut.Markup.Contains(Message, StringComparison.Ordinal));
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(cut.Find(".mud-alert").TextContent, Does.Contain(Message));
+            Assert.That(cut.Find(".settings-actions .mud-alert").TextContent, Does.Contain(Message));
             Assert.That(navigation.Uri, Does.EndWith("/settings"));
         }
     }
 
     [Test]
-    public void ExcelStyleTab_WhenRendered_UsesNoColorPickerAndNoInlineStyle() {
+    public void Render_WhenLoaded_OrdersTabsAppearanceUpdatesAndActions() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+
+        IElement actions = cut.Find(".settings-actions");
+        string markup = cut.Markup;
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(markup.IndexOf("settings-tabs", StringComparison.Ordinal),
+                Is.LessThan(markup.IndexOf("mud-toggle-group", StringComparison.Ordinal)));
+            Assert.That(markup.IndexOf("mud-toggle-group", StringComparison.Ordinal),
+                Is.LessThan(markup.IndexOf("id=\"updates\"", StringComparison.Ordinal)));
+            Assert.That(actions.NextElementSibling, Is.Null);
+            Assert.That(actions.PreviousElementSibling!.Id, Is.EqualTo("updates"));
+            Assert.That(
+                actions.QuerySelectorAll("button").Select(x => x.TextContent.Trim()),
+                Is.EqualTo(new[] { "取消", "儲存" })
+            );
+            Assert.That(cut.FindAll("button").Count(x => x.TextContent.Trim() is "取消" or "儲存"), Is.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public void Render_WhenSettingsCannotBeLoaded_HasNoActionBarButShowsAppearanceAndUpdates() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.SettingsService.ReadAsync().Returns(Task.FromException<SchemaOptions>(new InvalidOperationException("格式無效")));
+
+        IRenderedComponent<Settings> cut = host.Context.Render<Settings>();
+        cut.WaitForState(() => cut.Markup.Contains("重新讀取", StringComparison.Ordinal));
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(cut.FindAll(".settings-actions"), Is.Empty);
+            Assert.That(cut.FindAll(".mud-toggle-item"), Has.Count.EqualTo(3));
+            Assert.That(cut.FindAll("#updates"), Has.Count.EqualTo(1));
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenRendered_ShowsEightColorSwatchesWithoutInlineStyle() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        IReadOnlyList<IElement> swatches = cut.FindAll("input[type=color]");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(swatches, Has.Count.EqualTo(8));
+            Assert.That(swatches.Select(x => x.GetAttribute("style")), Has.All.Null);
+            Assert.That(swatches.Select(x => x.GetAttribute("aria-label")), Has.Member("選擇標題列底色"));
+        }
+    }
+
+    [TestCase("#1f4e79", "#1f4e79", false)]
+    [TestCase("", "#ffffff", true)]
+    [TestCase("red", "#ffffff", true)]
+    public void ExcelStyleTab_WhenColorTextChanges_UpdatesSwatch(string text, string swatchValue, bool isEmpty) {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
         IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
 
-        IElement group = cut.Find("[role=group][aria-label=標題列]");
+        FindControl(cut, "標題列底色").Input(text);
+
+        IElement swatch = FindSwatch(cut, "標題列底色");
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(swatch.GetAttribute("value"), Is.EqualTo(swatchValue));
+            Assert.That(swatch.ClassList.Contains("is-empty"), Is.EqualTo(isEmpty));
+        }
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenSwatchIsPicked_WritesUppercaseColorToTextField() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindSwatch(cut, "標題列底色").Change("#abcdef");
+
+        Assert.That(FindControl(cut, "標題列底色").GetAttribute("value"), Is.EqualTo("#ABCDEF"));
+    }
+
+    [Test]
+    public void ExcelStyleTab_WhenDarkBlueIsApplied_SynchronizesSwatchesWithFields() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<Settings> cut = RenderExcelStyleTab(host);
+
+        FindButton(cut, "深藍").Click();
+
+        string[] labels = [
+            "標題列底色", "標題列字色", "標籤格底色", "標籤格字色", "隔行底色", "隔行字色", "主鍵列底色", "主鍵列字色"
+        ];
+        using (Assert.EnterMultipleScope()) {
+            foreach (string label in labels) {
+                string text = FindControl(cut, label).GetAttribute("value") ?? "";
+                Assert.That(
+                    FindSwatch(cut, label).GetAttribute("value"),
+                    Is.EqualTo(text.Length == 0 ? "#ffffff" : text.ToLowerInvariant()),
+                    label
+                );
+            }
+
+            Assert.That(FindSwatch(cut, "隔行底色").HasAttribute("disabled"), Is.True);
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Leave_WhenThereAreUnsavedChanges_AsksOnceAndHonorsAnswer(bool leave) {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.Prompt.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>())
+            .Returns(Task.FromResult(leave));
+        IRenderedComponent<Settings> cut = RenderAtSettings(host, out NavigationManager navigation);
+        FindControl(cut, "連線名稱").Input("Renamed");
+
+        navigation.NavigateTo("");
 
         using (Assert.EnterMultipleScope()) {
-            Assert.That(cut.Markup, Does.Not.Contain("mud-picker"));
-            Assert.That(cut.Markup, Does.Not.Contain("mud-color-picker"));
-            Assert.That(group.GetAttribute("style"), Is.Null);
+            host.Prompt.Received(1).ConfirmAsync("離開設定頁？", "尚未儲存的修改會遺失。", Arg.Any<ConfirmOptions?>());
+            Assert.That(navigation.Uri.EndsWith("/settings", StringComparison.Ordinal), Is.EqualTo(!leave));
+            Assert.That(FindControl(cut, "連線名稱").GetAttribute("value"), Is.EqualTo("Renamed"));
         }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Leave_WhenNavigatingAgainWhileAsking_AsksOnceAndHonorsAnswer(bool leave) {
+        TaskCompletionSource<bool> pendingAnswer = new();
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.Prompt.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>())
+            .Returns(_ => pendingAnswer.Task);
+        IRenderedComponent<Settings> cut = RenderAtSettings(host, out NavigationManager navigation);
+        FindControl(cut, "連線名稱").Input("Renamed");
+
+        navigation.NavigateTo("");
+        navigation.NavigateTo("about");
+        pendingAnswer.SetResult(leave);
+
+        using (Assert.EnterMultipleScope()) {
+            host.Prompt.Received(1).ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>());
+            cut.WaitForAssertion(() => Assert.That(navigation.Uri, Does.EndWith(leave ? "/about" : "/settings")));
+        }
+    }
+
+    [Test]
+    public void Leave_AfterDiscarding_ShowsStoredContentOnNextVisit() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.Prompt.ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>())
+            .Returns(Task.FromResult(true));
+        IRenderedComponent<Settings> cut = RenderAtSettings(host, out NavigationManager navigation);
+        string original = FindControl(cut, "連線名稱").GetAttribute("value")!;
+        FindControl(cut, "連線名稱").Input("Renamed");
+        navigation.NavigateTo("");
+
+        IRenderedComponent<Settings> revisited = RenderLoaded(host);
+
+        Assert.That(FindControl(revisited, "連線名稱").GetAttribute("value"), Is.EqualTo(original));
+    }
+
+    [Test]
+    public void Leave_WhileSaving_IsBlockedWithoutAsking() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        TaskCompletionSource<SchemaOptions> pendingSave = new();
+        host.SettingsService.UpdateAsync(Arg.Any<Func<SchemaOptions, SchemaOptions>>()).Returns(pendingSave.Task);
+        IRenderedComponent<Settings> cut = RenderAtSettings(host, out NavigationManager navigation);
+        FindControl(cut, "連線名稱").Input("Renamed");
+        FindButton(cut, "儲存").Click();
+
+        navigation.NavigateTo("");
+
+        using (Assert.EnterMultipleScope()) {
+            host.Prompt.DidNotReceive().ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>());
+            Assert.That(navigation.Uri, Does.EndWith("/settings"));
+        }
+    }
+
+    [Test]
+    public async Task Leave_BeforeSettingsFinishLoading_DoesNotAskAsync() {
+        SchemaOptions options = ComponentTestHost.CreateOptions(
+            @"C:\Exports",
+            new SchemaConnection { Name = "First", ConnectionString = "Server=a;" }
+        );
+        using ComponentTestHost host = new(options);
+        // 上一次離開時捨棄的修改仍留在工作區，下次載入完成才會被覆蓋。
+        SettingsWorkspace workspace = host.Context.Services.GetRequiredService<SettingsWorkspace>();
+        await workspace.LoadAsync();
+        workspace.Connections[0].Name = "Renamed";
+        TaskCompletionSource<SchemaOptions> pendingRead = new();
+        host.SettingsService.ReadAsync().Returns(pendingRead.Task);
+        NavigationManager navigation = host.Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("settings");
+        host.Context.Render<Settings>();
+
+        navigation.NavigateTo("");
+
+        using (Assert.EnterMultipleScope()) {
+            _ = host.Prompt.DidNotReceive().ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>());
+            Assert.That(navigation.Uri, Is.EqualTo(navigation.BaseUri));
+        }
+    }
+
+    [TestCase("unchanged")]
+    [TestCase("saved")]
+    [TestCase("cancelled")]
+    [TestCase("selection")]
+    [TestCase("fragment")]
+    public void Leave_WhenNothingWouldBeLost_DoesNotAsk(string scenario) {
+        SchemaOptions options = ComponentTestHost.CreateOptions(
+            @"C:\Exports",
+            new SchemaConnection { Name = "First", ConnectionString = "Server=a;" },
+            new SchemaConnection { Name = "Second", ConnectionString = "Server=b;" }
+        );
+        using ComponentTestHost host = new(options);
+        IRenderedComponent<Settings> cut = RenderAtSettings(host, out NavigationManager navigation);
+
+        switch (scenario) {
+            case "saved":
+                FindControl(cut, "連線名稱").Input("Renamed");
+                FindButton(cut, "儲存").Click();
+                break;
+            case "cancelled":
+                FindControl(cut, "連線名稱").Input("Renamed");
+                FindButton(cut, "取消").Click();
+                break;
+            case "selection":
+                cut.FindAll(".list-box .mud-list-item")[1].Click();
+                navigation.NavigateTo("");
+                break;
+            case "fragment":
+                FindControl(cut, "連線名稱").Input("Renamed");
+                navigation.NavigateTo("settings#updates");
+                break;
+            default:
+                navigation.NavigateTo("");
+                break;
+        }
+
+        using (Assert.EnterMultipleScope()) {
+            host.Prompt.DidNotReceive().ConfirmAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions?>());
+            Assert.That(
+                navigation.Uri,
+                Does.EndWith(scenario == "fragment" ? "settings#updates" : navigation.BaseUri)
+            );
+        }
+    }
+
+    [Test]
+    public void SelectTheme_InTitleBarMenu_IsReflectedOnSettingsPage() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        IRenderedComponent<MudPopoverProvider> popover = host.Context.Render<MudPopoverProvider>();
+        IRenderedComponent<ThemeModeMenu> menu = host.Context.Render<ThemeModeMenu>();
+        IRenderedComponent<Settings> cut = RenderLoaded(host);
+
+        menu.Find("button").Click();
+        popover.WaitForState(() => popover.FindAll("[role=menuitemradio]").Count == 3);
+        popover.FindAll("[role=menuitemradio]").Single(x => x.TextContent.Trim() == "深色").Click();
+
+        cut.WaitForState(() => FindThemeOption(cut, "深色").ClassList.Contains("mud-toggle-item-selected"));
+        Assert.That(host.ThemeService.Mode, Is.EqualTo(ThemeMode.Dark));
     }
 
     [Test]
@@ -459,6 +691,18 @@ public sealed class SettingsPageTests {
         return container.QuerySelector(selector) ?? throw new AssertionException($"找不到 {selector}。");
     }
 
+    private static IElement FindSwatch(IRenderedComponent<Settings> cut, string label) {
+        return cut.Find($"input[type=color][aria-label='選擇{label}']");
+    }
+
+    // 離開確認以目前網址判斷是否離開本頁，因此先導覽到設定頁。
+    private static IRenderedComponent<Settings> RenderAtSettings(ComponentTestHost host, out NavigationManager navigation) {
+        navigation = host.Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("settings");
+
+        return RenderLoaded(host);
+    }
+
     private static IElement FindApplyButton(IRenderedComponent<Settings> cut) {
         return cut.FindAll("#updates .dk-action-row button").Single();
     }
@@ -508,8 +752,7 @@ public sealed class SettingsPageTests {
             ?? throw new AssertionException("找不到加密儲存的核取方塊。");
     }
 
-    private static IElement? FindThemeOption(IRenderedComponent<MudPopoverProvider> popover, string label) {
-        return popover.FindAll(".mud-list-item")
-            .FirstOrDefault(x => x.TextContent.Contains(label, StringComparison.Ordinal));
+    private static IElement FindThemeOption(IRenderedComponent<IComponent> cut, string label) {
+        return cut.FindAll(".mud-toggle-item").Single(x => x.TextContent.Trim() == label);
     }
 }

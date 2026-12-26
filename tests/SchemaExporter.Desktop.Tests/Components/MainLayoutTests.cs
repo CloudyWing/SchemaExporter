@@ -33,15 +33,67 @@ public sealed class MainLayoutTests {
     }
 
     [Test]
-    public void Render_Always_ShowsTitleAndTwoNavigationItemsWithoutThemeMenu() {
+    public void Render_Always_ShowsTitleNavigationThemeMenuAndVersionLink() {
         using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
 
         IRenderedComponent<MainLayout> cut = host.Context.Render<MainLayout>();
 
         using (Assert.EnterMultipleScope()) {
             Assert.That(cut.Find(".app-title").TextContent.Trim(), Is.EqualTo("資料庫結構匯出工具"));
-            Assert.That(cut.FindAll(".mud-nav-link").Select(x => x.TextContent.Trim()), Is.EqualTo(new[] { "匯出", "設定" }));
-            Assert.That(cut.FindAll(".dk-theme-menu"), Is.Empty);
+            Assert.That(
+                cut.FindAll(".mud-nav-link").Select(x => x.TextContent.Trim()),
+                Is.EqualTo(new[] { "匯出", "設定", "關於" })
+            );
+            Assert.That(cut.FindAll(".dk-theme-menu"), Is.Not.Empty);
+            Assert.That(cut.FindAll(".dk-busy-indicator"), Is.Empty);
+        }
+
+        cut.Find("button.dk-drawer-version").Click();
+
+        NavigationManager navigation = host.Context.Services.GetRequiredService<NavigationManager>();
+        Assert.That(navigation.Uri, Does.EndWith("/about"));
+    }
+
+    [Test]
+    public async Task Render_WhileExporting_ShowsBusyIndicatorAndKeepsAboutEnabledAsync() {
+        using TemporaryDirectory directory = TemporaryDirectory.Create();
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(directory.Path));
+        BlockExport(host);
+        ExportWorkspace workspace = host.Context.Services.GetRequiredService<ExportWorkspace>();
+        await workspace.InitializeAsync();
+        IRenderedComponent<MainLayout> cut = host.Context.Render<MainLayout>();
+
+        Task export = cut.InvokeAsync(workspace.ExportAsync);
+        cut.WaitForState(() => cut.FindAll(".dk-busy-indicator").Count == 1);
+        string busyText = cut.Find(".dk-busy-indicator").TextContent.Trim();
+        bool isAboutDisabled = cut.FindAll(".mud-nav-link")
+            .Single(x => x.TextContent.Contains("關於", StringComparison.Ordinal))
+            .ClassList.Contains("mud-nav-link-disabled");
+        await cut.InvokeAsync(workspace.CancelExport);
+        await export.WaitAsync(TimeSpan.FromSeconds(10));
+        cut.WaitForState(() => cut.FindAll(".dk-busy-indicator").Count == 0);
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(busyText, Does.Contain("匯出資料庫結構"));
+            Assert.That(isAboutDisabled, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task Render_WhenUpdateIsAvailableInManualMode_ShowsIndicatorAsync() {
+        using ComponentTestHost host = new(ComponentTestHost.CreateOptions(@"C:\Exports"));
+        host.UpdateEngine.IsInstalled.Returns(true);
+        host.UpdateEngine.CheckAsync(Arg.Any<UpdateSourceSelection>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<UpdateOffer?>(new UpdateOffer { Version = "9.9.9" }));
+        IUpdateService service = host.Context.Services.GetRequiredService<IUpdateService>();
+        await service.SetDownloadModeAsync(UpdateDownloadMode.Manual);
+        UpdateState state = await service.CheckAsync();
+
+        IRenderedComponent<MainLayout> cut = host.Context.Render<MainLayout>();
+
+        using (Assert.EnterMultipleScope()) {
+            Assert.That(state.Phase, Is.EqualTo(UpdatePhase.Available));
+            Assert.That(cut.FindAll(".dk-update-indicator"), Has.Count.EqualTo(1));
         }
     }
 

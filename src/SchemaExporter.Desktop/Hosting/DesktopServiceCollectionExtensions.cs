@@ -63,6 +63,8 @@ internal static class DesktopServiceCollectionExtensions {
         }
 
         services.AddSchemaExporterUpdates();
+        // 須排在資料遷移之後，遷移維持第一個啟動的服務。
+        services.AddHostedService<ExportSleepPreventionService>();
         services.AddSchemaExporterCore(configuration);
         services.AddSchemaExporterInfrastructure(userConfigDirectory);
         services.AddSingleton<ExportWorkspace>();
